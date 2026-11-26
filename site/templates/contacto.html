@@ -9,17 +9,119 @@
   <section class="bloque texto">
     <p>
       ¿Encontraste un precio mal informado, un producto que no aparece o una
-      cadena que falta? Escribinos.
+      cadena que falta? Dejanos tu mensaje y nos pondremos en contacto.
     </p>
-    <p>
-      <strong>Correo:</strong>
-      <a href="mailto:hola@menorprecio.com.ar">hola@menorprecio.com.ar</a>
+
+    <div style="margin: 1.8rem 0;">
+      <form id="form-contacto" action="https://api.web3forms.com/submit" method="POST" style="background: var(--fondo-alt); border: 1px solid var(--borde); border-radius: var(--radio); padding: 1.6rem; box-shadow: 0 2px 6px rgba(0,0,0,0.03);">
+        <input type="hidden" name="access_key" value="45c8ff1b-86c6-48ad-bd10-2d41a4c08277">
+        <input type="hidden" name="subject" value="Nuevo mensaje desde Menor Precio">
+        <input type="hidden" name="from_name" value="Menor Precio Web">
+        <input type="checkbox" name="botcheck" style="display: none;">
+
+        <div style="margin-bottom: 1.1rem;">
+          <label for="nombre" style="display: block; font-weight: 600; font-size: 0.95rem; margin-bottom: 0.35rem;">Tu Nombre</label>
+          <input type="text" id="nombre" name="name" required placeholder="Ej. Juan Pérez" style="width: 100%; padding: 0.75rem 0.9rem; border: 1px solid var(--borde); border-radius: 6px; font-size: 1rem; font-family: inherit; background: #fff; box-sizing: border-box;">
+        </div>
+
+        <div style="margin-bottom: 1.1rem;">
+          <label for="email" style="display: block; font-weight: 600; font-size: 0.95rem; margin-bottom: 0.35rem;">Tu Correo Electrónico</label>
+          <input type="email" id="email" name="email" required placeholder="tuemail@ejemplo.com" style="width: 100%; padding: 0.75rem 0.9rem; border: 1px solid var(--borde); border-radius: 6px; font-size: 1rem; font-family: inherit; background: #fff; box-sizing: border-box;">
+        </div>
+
+        <div style="margin-bottom: 1.1rem;">
+          <label for="motivo" style="display: block; font-weight: 600; font-size: 0.95rem; margin-bottom: 0.35rem;">Motivo del contacto</label>
+          <select id="motivo" name="motivo" style="width: 100%; padding: 0.75rem 0.9rem; border: 1px solid var(--borde); border-radius: 6px; font-size: 1rem; font-family: inherit; background: #fff; box-sizing: border-box;">
+            <option value="Sugerencia o comentario">Sugerencia o comentario</option>
+            <option value="Precio mal informado">Precio mal informado</option>
+            <option value="Producto o comercio faltante">Producto o comercio faltante</option>
+            <option value="Prensa o difusión institucional">Prensa o difusión institucional</option>
+            <option value="Otro">Otro motivo</option>
+          </select>
+        </div>
+
+        <div style="margin-bottom: 1.3rem;">
+          <label for="mensaje" style="display: block; font-weight: 600; font-size: 0.95rem; margin-bottom: 0.35rem;">Mensaje</label>
+          <textarea id="mensaje" name="message" rows="5" required placeholder="Escribí tu consulta o sugerencia aquí..." style="width: 100%; padding: 0.75rem 0.9rem; border: 1px solid var(--borde); border-radius: 6px; font-size: 1rem; font-family: inherit; resize: vertical; background: #fff; box-sizing: border-box;"></textarea>
+        </div>
+
+        <button type="submit" id="btn-enviar" style="background: var(--azul); color: #fff; border: none; border-radius: 6px; padding: 0.85rem 1.8rem; font-size: 1rem; font-weight: 600; cursor: pointer; transition: opacity .2s;">
+          Enviar mensaje
+        </button>
+
+        <div id="resultado-contacto" style="margin-top: 1rem; display: none; padding: 0.9rem 1rem; border-radius: 6px; font-size: 0.95rem; line-height: 1.4;"></div>
+      </form>
+    </div>
+
+    <hr style="border: 0; border-top: 1px solid var(--borde); margin: 2rem 0;">
+
+    <p style="font-size: 0.95rem; color: var(--tinta-suave);">
+      También podés escribirnos directamente por correo electrónico a:
+      <strong><a href="mailto:hola@menorprecio.com.ar">hola@menorprecio.com.ar</a></strong>
     </p>
-    <p>
+
+    <p style="font-size: 0.88rem; color: var(--tinta-suave);">
       Si la diferencia es entre el precio publicado y la góndola, el reclamo
       formal corresponde al SEPA: <strong>0800-666-1518</strong>, de lunes a
       viernes de 9 a 18.
     </p>
   </section>
 </article>
+
+<script>
+  (function() {
+    const form = document.getElementById('form-contacto');
+    const resultado = document.getElementById('resultado-contacto');
+    const btn = document.getElementById('btn-enviar');
+
+    if (!form) return;
+
+    form.addEventListener('submit', function(e) {
+      e.preventDefault();
+      btn.disabled = true;
+      btn.style.opacity = '0.7';
+      btn.innerText = 'Enviando...';
+      resultado.style.display = 'block';
+      resultado.style.background = 'var(--azul-claro)';
+      resultado.style.color = 'var(--azul)';
+      resultado.innerText = 'Enviando mensaje, por favor aguardá un momento...';
+
+      const formData = new FormData(form);
+      const object = Object.fromEntries(formData);
+      const json = JSON.stringify(object);
+
+      fetch('https://api.web3forms.com/submit', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        },
+        body: json
+      })
+      .then(async (response) => {
+        let res = await response.json();
+        if (response.status === 200) {
+          resultado.style.background = '#e6f4ea';
+          resultado.style.color = '#137333';
+          resultado.innerText = '¡Muchas gracias! Tu mensaje fue enviado con éxito. Te responderemos a la brevedad.';
+          form.reset();
+        } else {
+          resultado.style.background = '#fce8e6';
+          resultado.style.color = '#c5221f';
+          resultado.innerText = res.message || 'Ocurrió un error al enviar el formulario. Intentá nuevamente.';
+        }
+      })
+      .catch(error => {
+        resultado.style.background = '#fce8e6';
+        resultado.style.color = '#c5221f';
+        resultado.innerText = 'Error de conexión. Podés escribirnos directamente a hola@menorprecio.com.ar';
+      })
+      .finally(() => {
+        btn.disabled = false;
+        btn.style.opacity = '1';
+        btn.innerText = 'Enviar mensaje';
+      });
+    });
+  })();
+</script>
 {% endblock %}
