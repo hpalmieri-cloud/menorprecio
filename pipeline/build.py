@@ -602,9 +602,9 @@ def main() -> None:
     (DIST / "index.html").write_text(env.get_template("index.html").render(
         **ctx_base,
         ruta="/",
-        titulo="Menor Precio — Comparador de precios de supermercados de Argentina",
+        titulo="Menor Precio — ¿Dónde está más barato hoy? Precios de supermercados",
         descripcion=("Precios oficiales de supermercados de Argentina, actualizados "
-                     "todos los días. Compará por producto, cadena y sucursal."),
+                     "todos los días. Encontrá el mejor precio por producto, cadena y sucursal."),
         categorias=categorias_ctx,
         destacados=destacados,
         brecha_promedio=f"{brecha:.0f}",
