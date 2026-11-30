@@ -661,16 +661,16 @@ def main() -> None:
                         "qué no podemos garantizar.",
         ), encoding="utf-8")
 
-    for nombre, archivo, titulo, desc in [
-        ("privacidad", "privacidad.html", "Política de privacidad — Menor Precio",
+    for nombre, archivo, ruta, titulo, desc in [
+        ("privacidad", "privacidad.html", "/privacidad", "Política de privacidad — Menor Precio",
          "Qué datos usa Menor Precio y cómo se gestionan cookies y publicidad."),
-        ("contacto", "contacto.html", "Contacto — Menor Precio",
+        ("contacto", "contacto.html", "/contacto", "Contacto — Menor Precio",
          "Escribinos por precios mal informados, productos faltantes o cadenas ausentes."),
-        ("404", "404.html", "Página no encontrada — Menor Precio",
+        ("404", "404.html", "/404", "Página no encontrada — Menor Precio",
          "El producto o página solicitada no existe."),
     ]:
         (DIST / archivo).write_text(env.get_template(f"{nombre}.html").render(
-            **ctx_base, ruta=f"/{archivo}", titulo=titulo, descripcion=desc,
+            **ctx_base, ruta=ruta, titulo=titulo, descripcion=desc,
         ), encoding="utf-8")
 
     # --- fichas de producto ---
@@ -887,7 +887,7 @@ def main() -> None:
     )
 
     urls = ["/", "/precios/", "/precios/zona/", "/precios/como-funciona/",
-            "/privacidad.html", "/contacto.html"]
+            "/privacidad", "/contacto"]
     urls += [f"/precios/{c['slug']}/" for c in categorias_ctx]
     urls += [f"/precios/zona/{p['slug']}/" for p in prov_ctx]
     urls += [f"/precios/producto/{e}/" for e in eans]
