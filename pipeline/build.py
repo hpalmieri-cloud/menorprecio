@@ -16,6 +16,7 @@ from config import (
     DATA,
     DIST,
     FICHAS_MVP,
+    PRECIOS_CORTES_PARQUET,
     PRECIOS_PARQUET,
     PRODUCTOS_PARQUET,
     SITE,
@@ -38,6 +39,7 @@ NOMBRES_CATEGORIA = {
     "lacteos": "Lácteos",
     "bebidas": "Bebidas",
     "almacen": "Almacén",
+    "carne_fresca": "Carne fresca (cortes)",
     "carnes": "Carnes y pescados",
     "frutas_verduras": "Frutas y verduras",
     "panificados": "Panificados",
@@ -86,8 +88,10 @@ UNIDADES = {
 }
 
 
-def presentacion(nombre: str) -> str:
+def presentacion(nombre: str, ean: str = "") -> str:
     """Saca el tamaño del nombre: «500 GR» -> «500 g», «1,5 LT» -> «1.5 l»."""
+    if ean.startswith("corte-"):
+        return "1 kg"
     texto = (nombre or "").upper().replace(",", ".")
     medidas = re.findall(
         r"(\d+(?:\.\d+)?)\s*"
@@ -95,6 +99,8 @@ def presentacion(nombre: str) -> str:
         texto,
     )
     if not medidas:
+        if re.search(r"\bX\s*KG\b", texto):
+            return "1 kg"
         return ""
     cantidad, unidad = medidas[-1]
     if cantidad.endswith(".0"):
@@ -136,16 +142,16 @@ def cargar(con: duckdb.DuckDBPyConnection):
     ).fetchall()]
 
     # Regla de cadenas mínimas según categoría:
-    # electro, bazar, textil y construcción se comercializan en pocas cadenas (hipermercados)
+    # electro, bazar, textil, construcción y carne_fresca se comercializan en menos cadenas
     def min_cadenas(cat: str) -> int:
-        if cat in ("electro", "bazar", "textil", "construccion"):
+        if cat in ("electro", "bazar", "textil", "construccion", "carne_fresca"):
             return 2
         return 3
 
     validos = [
         p for p in productos
         if p["categoria"] != "otros"
-        and not p["ean"].startswith(("0", "2"))
+        and (p["ean"].startswith("corte-") or not p["ean"].startswith(("0", "2")))
         and (p["n_cadenas"] or 0) >= min_cadenas(p["categoria"])
     ]
 
@@ -541,10 +547,18 @@ def main() -> None:
 
     con.execute("CREATE TEMP TABLE seleccion_eans (ean VARCHAR PRIMARY KEY)")
     con.executemany("INSERT INTO seleccion_eans VALUES (?)", [(e,) for e in eans])
+    if PRECIOS_CORTES_PARQUET.exists():
+        fuente_precios = (
+            f"SELECT * FROM '{PRECIOS_PARQUET.as_posix()}' "
+            f"UNION ALL "
+            f"SELECT * FROM '{PRECIOS_CORTES_PARQUET.as_posix()}'"
+        )
+    else:
+        fuente_precios = f"SELECT * FROM '{PRECIOS_PARQUET.as_posix()}'"
     con.execute(f"""
         CREATE TEMP TABLE precios_seleccion AS
         SELECT p.*
-        FROM '{PRECIOS_PARQUET.as_posix()}' p
+        FROM ({fuente_precios}) p
         JOIN seleccion_eans s ON p.ean = s.ean
     """)
 
@@ -578,9 +592,17 @@ def main() -> None:
             "slug": slug,
             "nombre": NOMBRES_CATEGORIA.get(slug, slug.title()),
             "n_productos": f"{len(lista):,}".replace(",", "."),
+            "unidad_conteo": "cortes" if slug == "carne_fresca" else "productos",
             "precio_desde": ars(min(precios)) if precios else "—",
         })
     categorias_ctx.sort(key=lambda c: -int(c["n_productos"].replace(".", "")))
+    # Colocar "Carne fresca (cortes)" justo antes de "Carnes y pescados" para que sea bien visible.
+    idx_cf = next((i for i, c in enumerate(categorias_ctx) if c["slug"] == "carne_fresca"), None)
+    idx_ca = next((i for i, c in enumerate(categorias_ctx) if c["slug"] == "carnes"), None)
+    if idx_cf is not None and idx_ca is not None and idx_cf != idx_ca:
+        cf = categorias_ctx.pop(idx_cf)
+        idx_ca = next(i for i, c in enumerate(categorias_ctx) if c["slug"] == "carnes")
+        categorias_ctx.insert(idx_ca, cf)
 
     # --- portada ---
     destacados = []
@@ -619,11 +641,12 @@ def main() -> None:
 
     cat_dir = DIST / "precios"
     for c in categorias_ctx:
+        es_cf = c["slug"] == "carne_fresca"
         lista = por_categoria_seleccion.get(c["slug"], [])[:PRODUCTOS_POR_CATEGORIA]
         filas = [{
             "ean": p["ean"],
             "nombre_corto": corto(p["nombre"], 70),
-            "marca": (p["marca_limpia"] or "").title(),
+            "marca": ((p["marca_limpia"] or "").replace("CARNE FRESCA · ", "") if es_cf else (p["marca_limpia"] or "")).title(),
             "precio_min_fmt": ars(p["precio_min"]),
             "precio_mediana_fmt": ars(p["precio_mediana"]),
             "n_sucursales": p["n_sucursales"],
@@ -635,9 +658,11 @@ def main() -> None:
             ruta=f"/precios/{c['slug']}/",
             titulo=f"Precios de {c['nombre'].lower()} — Menor Precio",
             descripcion=(f"Precios actualizados de {c['nombre'].lower()}: "
-                         f"{c['n_productos']} productos comparados por cadena y sucursal en Argentina."),
+                         f"{c['n_productos']} {c['unidad_conteo']} comparados por cadena y sucursal en Argentina."),
             nombre=c["nombre"],
             n_productos=c["n_productos"],
+            unidad_conteo=c["unidad_conteo"],
+            es_carne_fresca=es_cf,
             productos=filas,
         ), encoding="utf-8")
 
@@ -717,11 +742,11 @@ def main() -> None:
             f"el precio de lista antes de decidir."
         )
 
-        jsonld = json.dumps({
+        es_corte = p["ean"].startswith("corte-")
+        jsonld_obj = {
             "@context": "https://schema.org",
             "@type": "Product",
             "name": corto(p["nombre"], 90).title(),
-            "gtin13": p["ean"],
             "brand": {"@type": "Brand", "name": (p["marca_limpia"] or "Sin marca").title()},
             "offers": {
                 "@type": "AggregateOffer",
@@ -730,7 +755,10 @@ def main() -> None:
                 "highPrice": round(pmax or 0, 2),
                 "offerCount": p["n_sucursales"],
             },
-        }, ensure_ascii=False)
+        }
+        if not es_corte:
+            jsonld_obj["gtin13"] = p["ean"]
+        jsonld = json.dumps(jsonld_obj, ensure_ascii=False)
 
         destino = prod_dir / p["ean"]
         destino.mkdir(exist_ok=True)
@@ -742,6 +770,7 @@ def main() -> None:
                          f"Argentina, comparables por cadena, provincia y localidad. "
                          f"Datos del SEPA al {fecha_larga(fecha)}."),
             ean=p["ean"],
+            es_corte=es_corte,
             nombre=corto(p["nombre"], 90),
             marca=p["marca_limpia"] or p["marca"] or "",
             categoria_slug=p["categoria"],
@@ -856,7 +885,7 @@ def main() -> None:
             (p["marca_limpia"] or "").title(),
             round(p["precio_min"] or 0),
             p["categoria"],
-            presentacion(p["nombre"]),
+            presentacion(p["nombre"], p["ean"]),
             (p["mejor_bandera"] or "").strip(),
         ])
     idx_dir = DIST / "datos" / "indice"

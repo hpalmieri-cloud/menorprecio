@@ -81,20 +81,91 @@ a { color: var(--azul); }
 /* ---------- selector de zona ---------- */
 .zona { position: relative; display: flex; align-items: center; gap: .35rem; }
 .zona input[type="search"] {
-  width: 10.5rem; padding: .38rem .65rem;
+  width: 11.2rem; padding: .38rem .65rem;
   font-size: .88rem; font-family: inherit;
-  border: 1px solid var(--borde); border-radius: 8px; background: #fff;
+  border: 1.5px solid #d97706; border-radius: 8px; background: #fffbeb;
+  transition: border-color .15s, background-color .15s, box-shadow .15s;
 }
+.zona input[type="search"]::placeholder { color: #92400e; opacity: .85; }
 .zona input[type="search"]:focus {
-  outline: 2px solid rgba(18, 73, 107, .18); border-color: var(--azul);
+  outline: 2px solid rgba(217, 119, 6, .24); border-color: #b45309; background: #fff;
 }
 .zona-gps {
   display: grid; place-items: center;
-  width: 32px; height: 32px; padding: 0;
-  border: 1px solid var(--borde); border-radius: 8px;
-  background: #fff; color: var(--azul); font-size: 1rem; cursor: pointer;
+  width: 34px; height: 34px; padding: 0; flex-shrink: 0;
+  border: 1.5px solid #d97706; border-radius: 8px;
+  background: #fffbeb; color: #c2410c; font-size: 1rem; cursor: pointer;
+  transition: background-color .15s, border-color .15s, color .15s;
 }
-.zona-gps:hover { background: var(--azul-claro); border-color: var(--azul); }
+.zona-gps:hover { background: #fef3c7; border-color: #b45309; color: #9a3412; }
+
+body.con-zona .zona input[type="search"] {
+  border-color: var(--verde); background: #f0fdf4; font-weight: 600; color: var(--tinta);
+}
+body.con-zona .zona input[type="search"]:focus {
+  outline: 2px solid rgba(11, 122, 75, .2); border-color: var(--verde); background: #fff;
+}
+body.con-zona .zona-gps {
+  border-color: var(--verde); background: #f0fdf4; color: var(--verde);
+}
+body.con-zona .zona-gps:hover { background: #dcfce7; border-color: var(--verde); }
+
+/* ---------- cartelito emergente de localidad ---------- */
+.zona-aviso {
+  position: absolute; top: calc(100% + .65rem); right: 0; z-index: 50;
+  width: min(21rem, calc(100vw - 1.5rem));
+  padding: .9rem 1rem .95rem;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #ea580c 0%, #c2410c 100%);
+  color: #fff;
+  box-shadow: 0 14px 36px rgba(194, 65, 12, .35), 0 3px 10px rgba(0, 0, 0, .14);
+  animation: zona-aviso-entrar .28s ease-out;
+}
+.zona-aviso[hidden] { display: none !important; }
+.zona-aviso::before {
+  content: "";
+  position: absolute; top: -7px; right: 2.3rem;
+  width: 14px; height: 14px;
+  background: #ea580c;
+  transform: rotate(45deg);
+  border-radius: 2px;
+}
+@keyframes zona-aviso-entrar {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.zona-aviso-cerrar {
+  position: absolute; top: .45rem; right: .5rem;
+  width: 26px; height: 26px; border-radius: 999px;
+  border: none; background: rgba(255, 255, 255, .16); color: #fff;
+  font-size: 1.15rem; line-height: 1; cursor: pointer;
+  display: grid; place-items: center;
+}
+.zona-aviso-cerrar:hover { background: rgba(255, 255, 255, .28); }
+.zona-aviso-titulo {
+  display: flex; align-items: center; gap: .38rem;
+  font-size: .96rem; margin-bottom: .3rem; padding-right: 1.6rem;
+}
+.zona-aviso-pin { font-size: 1.05rem; line-height: 1; }
+.zona-aviso-texto {
+  margin: 0 0 .7rem; font-size: .84rem; line-height: 1.4;
+  color: rgba(255, 255, 255, .95);
+}
+.zona-aviso-acciones {
+  display: flex; flex-wrap: wrap; gap: .45rem;
+}
+.zona-aviso-btn {
+  padding: .38rem .78rem; border-radius: 999px;
+  font: inherit; font-size: .8rem; font-weight: 600; cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, .5);
+  background: rgba(255, 255, 255, .14); color: #fff;
+  transition: background-color .15s, transform .12s;
+}
+.zona-aviso-btn:hover { background: rgba(255, 255, 255, .26); }
+.zona-aviso-btn-primario {
+  background: #fff; color: #9a3412; border-color: #fff; font-weight: 700;
+}
+.zona-aviso-btn-primario:hover { background: #fff7ed; transform: translateY(-1px); }
 .zona-estado {
   font-size: .74rem; color: var(--tinta-suave);
   max-width: 7.5rem; overflow: hidden; text-overflow: ellipsis;
@@ -548,6 +619,8 @@ body.con-zona .solo-zona { display: inline; }
   .zona input[type="search"] { flex: 1; min-width: 0; width: 100%; }
   .zona-estado { display: none; }
   .zona-lista { left: 0; right: auto; width: 100%; }
+  .zona-aviso { left: 0; right: 0; width: 100%; }
+  .zona-aviso::before { right: 50%; transform: translateX(50%) rotate(45deg); }
 }
 
 @media (max-width: 520px) {

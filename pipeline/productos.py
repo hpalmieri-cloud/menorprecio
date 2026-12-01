@@ -7,7 +7,14 @@ from __future__ import annotations
 
 import duckdb
 
-from config import DATA, PRECIOS_PARQUET, PRODUCTOS_PARQUET, RATIO_MINIMO_MEDIANA
+from config import (
+    DATA,
+    PRECIOS_CORTES_PARQUET,
+    PRECIOS_PARQUET,
+    PRODUCTOS_PARQUET,
+    RATIO_MINIMO_MEDIANA,
+)
+from cortes import construir_precios_cortes
 
 # (slug, nombre visible, patrón) — el primero que coincide gana.
 #
@@ -50,6 +57,8 @@ def construir() -> None:
     con = duckdb.connect()
     con.execute(f"CREATE VIEW p AS SELECT * FROM '{PRECIOS_PARQUET.as_posix()}'")
 
+    construir_precios_cortes(con)
+
     case = _case_sql()
     con.execute(f"""
         CREATE OR REPLACE TABLE productos AS
@@ -82,17 +91,46 @@ def construir() -> None:
                 arg_min(precio_lista, precio_lista)                   AS mejor_precio
             FROM p_valido
             GROUP BY ean
+        ),
+        clasificados AS (
+            SELECT *,
+                CASE
+            {case}
+                    ELSE '{FALLBACK[0]}'
+                END AS categoria,
+                coalesce(nullif(upper(trim(marca)), 'SIN MARCA'), nullif(upper(trim(marca)), 'S/D'), nullif(upper(trim(marca)), 'GENERICO')) AS marca_limpia
+            FROM (
+                SELECT *, strip_accents(nombre) || ' ' || coalesce(strip_accents(marca), '') AS t
+                FROM base
+            )
+        ),
+        cortes_base AS (
+            SELECT
+                ean,
+                any_value(nombre)                                     AS nombre,
+                any_value(marca)                                      AS marca,
+                COUNT(DISTINCT id_comercio)                           AS n_cadenas,
+                COUNT(DISTINCT suc_key)                               AS n_sucursales,
+                MIN(precio_lista)                                     AS precio_min,
+                MEDIAN(precio_lista)                                  AS precio_mediana,
+                MAX(precio_lista)                                     AS precio_max,
+                arg_min(bandera, precio_lista)                        AS mejor_bandera,
+                arg_min(localidad, precio_lista)                      AS mejor_localidad,
+                arg_min(precio_lista, precio_lista)                   AS mejor_precio
+            FROM '{PRECIOS_CORTES_PARQUET.as_posix()}'
+            GROUP BY ean
+        ),
+        cortes_clasificados AS (
+            SELECT
+                *,
+                strip_accents(nombre) || ' ' || coalesce(strip_accents(marca), '') AS t,
+                'carne_fresca' AS categoria,
+                marca AS marca_limpia
+            FROM cortes_base
         )
-        SELECT *,
-            CASE
-        {case}
-                ELSE '{FALLBACK[0]}'
-            END AS categoria,
-            coalesce(nullif(upper(trim(marca)), 'SIN MARCA'), nullif(upper(trim(marca)), 'S/D'), nullif(upper(trim(marca)), 'GENERICO')) AS marca_limpia
-        FROM (
-            SELECT *, strip_accents(nombre) || ' ' || coalesce(strip_accents(marca), '') AS t
-            FROM base
-        )
+        SELECT * FROM clasificados
+        UNION ALL
+        SELECT * FROM cortes_clasificados
     """)
 
     con.execute(

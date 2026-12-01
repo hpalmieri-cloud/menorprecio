@@ -24,6 +24,7 @@ SEPA_ZIP_FALLBACK = (
 )
 
 PRECIOS_PARQUET = DATA / "precios.parquet"
+PRECIOS_CORTES_PARQUET = DATA / "precios_cortes.parquet"
 PRODUCTOS_PARQUET = DATA / "productos.parquet"
 
 # Límites de sanidad: filas fuera de rango se descartan en la normalización.

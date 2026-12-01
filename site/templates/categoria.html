@@ -37,7 +37,7 @@
 <header class="contenedor cabecera-seccion">
   <h1>Precios de {{ nombre | lower }}</h1>
   <p class="bajada">
-    {{ n_productos }} productos relevados<span class="solo-pais"> en {{ total_sucursales }} sucursales</span>.
+    {{ n_productos }} {{ unidad_conteo }} relevados<span class="solo-pais"> en {{ total_sucursales }} sucursales</span>.{% if es_carne_fresca %} Precios por kilogramo.{% endif %}
     Ordenados por cantidad de locales donde se consiguen.
   </p>
 </header>
@@ -47,8 +47,8 @@
     <table class="tabla tabla-listado tabla-categoria">
       <thead>
         <tr>
-          <th class="col-prod">Producto</th>
-          <th class="col-marca">Marca</th>
+          <th class="col-prod">{% if es_carne_fresca %}Corte{% else %}Producto{% endif %}</th>
+          <th class="col-marca">{% if es_carne_fresca %}Tipo{% else %}Marca{% endif %}</th>
           <th class="num col-precio"><span class="solo-pais">Desde</span><span class="solo-zona">En tu zona</span></th>
           <th class="num col-mediana solo-pais">Mediana</th>
           <th class="num col-suc solo-pais">Sucursales</th>
@@ -71,7 +71,7 @@
     </table>
   </div>
   <p class="nota-campo">
-    Se listan los {{ productos|length }} productos más disponibles de la categoría.
+    Se listan los {{ productos|length }} {{ unidad_conteo }} más disponibles de la categoría.
     Usá el <a href="/">buscador</a> para encontrar cualquier otro.
   </p>
 </section>

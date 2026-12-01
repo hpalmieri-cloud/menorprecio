@@ -120,6 +120,33 @@
     lavarropa: ["lavarropas"],
     microonda: ["microondas"],
     celulares: ["celular"],
+    // Cortes de carne fresca y sinónimos usuales
+    bifes: ["bife"],
+    anchos: ["ancho"],
+    angostos: ["angosto"],
+    molida: ["picada", "molida"],
+    picadas: ["picada"],
+    asados: ["asado"],
+    costilla: ["asado", "costillar", "costillitas"],
+    costillas: ["asado", "costillar", "costillitas"],
+    costillita: ["costillitas", "asado"],
+    tira: ["asado", "tira"],
+    rosbif: ["roast beef", "rosbif"],
+    roast: ["roast beef", "rosbif"],
+    picanha: ["tapa de cuadril", "picana"],
+    picana: ["tapa de cuadril", "picana"],
+    chingolo: ["palomita", "chingolo"],
+    palomitas: ["palomita"],
+    supremas: ["suprema", "pechuga"],
+    pechugas: ["pechuga", "suprema"],
+    pechuga: ["pechuga", "suprema"],
+    suprema: ["suprema", "pechuga"],
+    muslos: ["muslo"],
+    patas: ["pata"],
+    vacuna: ["vacuno"],
+    vaca: ["vacuno"],
+    carnes: ["carne"],
+    carniceria: ["carne fresca"],
   };
 
   function procesarHits(seleccion, mapa) {
@@ -216,10 +243,14 @@
 
     // 2. Si hay coincidencias donde el nombre del producto empieza con el término buscado
     // (ej: "leche", "arroz", "aceite", "yerba playadito", "dulce de leche", "heladera", "televisor"), filtramos estrictamente
-    // para excluir productos derivados que solo contienen la palabra en el medio (alfajores, flanes, etc.).
-    const prefijos = candidatos.filter((c) => c.esPrefijo);
+    // para excluir productos derivados que solo contienen la palabra en el medio (alfajores, flanes, aderezos, etc.).
+    // Los cortes de carne fresca coincidentes se preservan siempre para que aparezcan todos los cortes relacionados.
+    const prefijos = candidatos.filter((c) => c.esPrefijo || c.item[4] === "carne_fresca");
+    const hayCortePrefijo = candidatos.some((c) => c.esPrefijo && c.item[4] === "carne_fresca");
     const usarEstricto =
-      prefijos.length >= 3 || (prefijos.length > 0 && prefijos.length === candidatos.length);
+      prefijos.length >= 3 ||
+      hayCortePrefijo ||
+      (prefijos.length > 0 && prefijos.length === candidatos.length);
 
     const seleccion = usarEstricto ? prefijos : candidatos;
     return procesarHits(seleccion, mapa);

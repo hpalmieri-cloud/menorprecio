@@ -4,12 +4,41 @@
   "use strict";
 
   const CLAVE = "menorprecio.zona";
+  const CLAVE_AVISO = "menorprecio.zonaAvisoCerrado";
   const input = document.getElementById("zona-q");
   const lista = document.getElementById("zona-lista");
   if (!input || !lista) return;
 
   const gps = document.getElementById("zona-gps");
   const estado = document.getElementById("zona-estado");
+  const aviso = document.getElementById("zona-aviso");
+  const avisoCerrar = document.getElementById("zona-aviso-cerrar");
+  const avisoGps = document.getElementById("zona-aviso-gps");
+  const avisoManual = document.getElementById("zona-aviso-manual");
+
+  function cerrarAviso(recordar) {
+    if (aviso) aviso.hidden = true;
+    if (recordar) {
+      try {
+        sessionStorage.setItem(CLAVE_AVISO, "1");
+      } catch (e) { /* modo privado */ }
+    }
+  }
+
+  function mostrarAvisoSiCorresponde() {
+    if (!aviso) return;
+    if (document.body.classList.contains("con-zona")) {
+      aviso.hidden = true;
+      return;
+    }
+    let cerrado = false;
+    try {
+      cerrado = sessionStorage.getItem(CLAVE_AVISO) === "1";
+    } catch (e) { /* modo privado */ }
+    if (!cerrado) {
+      aviso.hidden = false;
+    }
+  }
 
   // Los datos cambian con cada relevamiento y los assets se sirven inmutables:
   // el sufijo de versión evita quedarse con una copia vieja en el CDN.
@@ -128,6 +157,7 @@
     } catch (e) { /* modo privado */ }
     input.value = loc[0];
     marcarEstado(zona);
+    cerrarAviso(false);
     ocultar();
     aplicar(zona);
   }
@@ -206,7 +236,7 @@
     if (!d) return;
     const mapa = mapaLocalidad(d);
     document.querySelectorAll('a[href^="/precios/producto/"]').forEach((a) => {
-      const m = (a.getAttribute("href") || "").match(/\/precios\/producto\/(\d+)\//);
+      const m = (a.getAttribute("href") || "").match(/\/precios\/producto\/([^/]+)\//);
       const precio = a.querySelector(".prod-precio");
       if (!m || !precio) return;
       const enZona = mapa.get(m[1]);
@@ -333,11 +363,13 @@
   }
 
   input.addEventListener("input", () => {
+    cerrarAviso(false);
     clearTimeout(input._timer);
     input._timer = setTimeout(() => cargar().then(() => buscar(input.value)), 140);
   });
 
   input.addEventListener("focus", () => {
+    cerrarAviso(false);
     cargar().then(() => {
       if (norm(input.value).length >= 3) buscar(input.value);
     });
@@ -371,6 +403,7 @@
 
   if (gps) {
     gps.addEventListener("click", () => {
+      cerrarAviso(false);
       if (!navigator.geolocation) {
         if (estado) estado.textContent = "Sin geolocalización";
         return;
@@ -399,6 +432,23 @@
     });
   }
 
+  if (avisoCerrar) {
+    avisoCerrar.addEventListener("click", () => cerrarAviso(true));
+  }
+  if (avisoGps && gps) {
+    avisoGps.addEventListener("click", () => {
+      cerrarAviso(false);
+      gps.click();
+    });
+  }
+  if (avisoManual) {
+    avisoManual.addEventListener("click", () => {
+      cerrarAviso(true);
+      input.focus();
+      input.select();
+    });
+  }
+
   let guardada = null;
   try {
     guardada = JSON.parse(localStorage.getItem(CLAVE) || "null");
@@ -406,7 +456,11 @@
 
   // Se oculta el contenido nacional antes de pedir los datos, para que no
   // aparezca un precio de otra localidad mientras carga.
-  if (guardada && guardada.iso) document.body.classList.add("con-zona");
+  if (guardada && guardada.iso) {
+    document.body.classList.add("con-zona");
+  } else {
+    setTimeout(mostrarAvisoSiCorresponde, 350);
+  }
 
   cargar().then(() => {
     if (!guardada || !guardada.iso) return;
@@ -417,10 +471,12 @@
       try {
         localStorage.removeItem(CLAVE);
       } catch (e) { /* modo privado */ }
+      mostrarAvisoSiCorresponde();
       return;
     }
     input.value = vigente.nombre;
     marcarEstado(vigente);
+    cerrarAviso(false);
     aplicar(vigente);
   });
 })();

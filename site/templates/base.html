@@ -52,12 +52,34 @@
       </nav>
       <div class="zona" role="search">
         <label class="sr" for="zona-q">Buscar precios en tu localidad</label>
-        <input id="zona-q" type="search" placeholder="Tu localidad" autocomplete="off"
+        <input id="zona-q" type="search" placeholder="Elegí tu localidad" autocomplete="off"
                aria-autocomplete="list" aria-controls="zona-lista" aria-expanded="false">
         <ul id="zona-lista" class="zona-lista" role="listbox" hidden></ul>
         <button id="zona-gps" class="zona-gps" type="button"
-                title="Usar mi ubicación" aria-label="Usar mi ubicación">◎</button>
+                title="Detectar mi ubicación automáticamente" aria-label="Usar mi ubicación">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <line x1="12" y1="2" x2="12" y2="6"/>
+            <line x1="12" y1="18" x2="12" y2="22"/>
+            <line x1="2" y1="12" x2="6" y2="12"/>
+            <line x1="18" y1="12" x2="22" y2="12"/>
+          </svg>
+        </button>
         <span id="zona-estado" class="zona-estado" aria-live="polite"></span>
+        <div id="zona-aviso" class="zona-aviso" role="status" hidden>
+          <button type="button" id="zona-aviso-cerrar" class="zona-aviso-cerrar" aria-label="Cerrar aviso">&times;</button>
+          <div class="zona-aviso-titulo">
+            <span class="zona-aviso-pin" aria-hidden="true">📍</span>
+            <strong>Indicá tu localidad</strong>
+          </div>
+          <p class="zona-aviso-texto">
+            Escribila arriba o usá tu ubicación automática para ver precios y direcciones cerca tuyo.
+          </p>
+          <div class="zona-aviso-acciones">
+            <button type="button" id="zona-aviso-gps" class="zona-aviso-btn zona-aviso-btn-primario">Usar mi ubicación</button>
+            <button type="button" id="zona-aviso-manual" class="zona-aviso-btn">Escribir localidad</button>
+          </div>
+        </div>
       </div>
     </div>
   </header>
