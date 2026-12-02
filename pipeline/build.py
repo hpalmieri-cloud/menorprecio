@@ -21,6 +21,7 @@ from config import (
     PRODUCTOS_PARQUET,
     SITE,
 )
+from estadisticas import generar_estadisticas
 from ubicaciones import (
     PROVINCIAS,
     clave_localidad,
@@ -895,6 +896,32 @@ def main() -> None:
             json.dumps(arr, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
         )
 
+    # --- estadísticas públicas y archivos descargables ---
+    stats_ctx = generar_estadisticas(
+        con=con,
+        productos=productos,
+        localidades=localidades,
+        seleccion_eans=set(eans),
+        fecha=fecha,
+        fecha_larga=fecha_larga(fecha),
+        nombres_categoria=NOMBRES_CATEGORIA,
+        base_url=BASE_URL,
+        destino=datos_dir / "estadisticas",
+    )
+    stats_dir = DIST / "estadisticas"
+    stats_dir.mkdir(parents=True, exist_ok=True)
+    (stats_dir / "index.html").write_text(env.get_template("estadisticas.html").render(
+        **ctx_base,
+        **stats_ctx,
+        ruta="/estadisticas/",
+        titulo="Estadísticas y datos abiertos de precios — Menor Precio",
+        descripcion=(
+            f"Estadísticas públicas y descargables (CSV, JSON, ZIP) sobre brechas de precios, "
+            f"categorías, provincias y cadenas en supermercados de Argentina. Relevamiento del "
+            f"{fecha_larga(fecha)}. Libre difusión bajo licencia CC BY 4.0 citando a Menor Precio y SEPA."
+        ),
+    ), encoding="utf-8")
+
     # --- assets y páginas fijas ---
     shutil.copytree(SITE / "static", DIST / "assets")
 
@@ -910,12 +937,13 @@ def main() -> None:
 
     (DIST / "_headers").write_text(
         "/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n\n"
+        "/datos/estadisticas/*\n  Cache-Control: public, max-age=3600\n  Access-Control-Allow-Origin: *\n\n"
         "/datos/*\n  Cache-Control: public, max-age=3600\n\n"
         "/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n",
         encoding="utf-8",
     )
 
-    urls = ["/", "/precios/", "/precios/zona/", "/precios/como-funciona/",
+    urls = ["/", "/precios/", "/estadisticas/", "/precios/zona/", "/precios/como-funciona/",
             "/privacidad", "/contacto"]
     urls += [f"/precios/{c['slug']}/" for c in categorias_ctx]
     urls += [f"/precios/zona/{p['slug']}/" for p in prov_ctx]
@@ -930,6 +958,7 @@ def main() -> None:
     print(f"Portada, {len(categorias_ctx)} categorías, {len(eans)} fichas, "
           f"{len(indices)} índices de búsqueda")
     print(f"{len(prov_ctx)} provincias, {n_loc} zonas con precios, {n_zonas} fichas con datos locales")
+    print("Estadísticas públicas: /estadisticas/ y /datos/estadisticas/ (CSV, JSON, ZIP)")
     print(f"Salida: {DIST}")
 
 

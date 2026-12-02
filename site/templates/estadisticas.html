@@ -1,0 +1,341 @@
+{% extends "base.html" %}
+
+{% block head %}
+<script type="application/ld+json">{{ dataset_jsonld | safe }}</script>
+{% endblock %}
+
+{% block contenido %}
+<nav class="migas contenedor" aria-label="Ruta">
+  <a href="/">Inicio</a> › Estadísticas y datos abiertos
+</nav>
+
+<article class="contenedor ficha">
+  <header class="ficha-cabecera stats-cabecera">
+    <div class="stats-cabecera-texto">
+      <h1>Estadísticas y datos abiertos</h1>
+      <p class="ficha-meta">
+        Relevamiento del <strong>{{ fecha_larga }}</strong> ·
+        {{ panorama.total_registros_fmt }} registros de precios en {{ panorama.total_sucursales_fmt }} sucursales de todo el país.
+      </p>
+    </div>
+    <div class="stats-acciones no-print">
+      <a class="btn-primario" href="/datos/estadisticas/menorprecio_estadisticas_completo.zip" download>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/>
+          <line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        <span>Descargar paquete (.zip)</span>
+      </a>
+      <button type="button" class="btn-secundario" onclick="window.print()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="6 9 6 2 18 2 18 9"/>
+          <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
+          <rect x="6" y="14" width="12" height="8"/>
+        </svg>
+        <span>Imprimir / PDF</span>
+      </button>
+    </div>
+  </header>
+
+  <section class="aviso-licencia" aria-label="Licencia de uso y atribución">
+    <p>
+      <strong>Datos públicos de libre difusión (<a href="{{ licencia_url }}" rel="noopener">CC BY 4.0</a>):</strong>
+      podés descargar, analizar, graficar y publicar estas estadísticas en medios de comunicación,
+      redes sociales, informes de ONGs o estudios propios, citando siempre ambas fuentes:
+      <strong>Menor Precio (menorprecio.com.ar)</strong> y <strong>SEPA — Precios Claros</strong>
+      (Secretaría de Comercio de la Nación).
+      <a href="#como-citar" class="no-print">Ver cómo citar y metodología ↓</a>
+    </p>
+  </section>
+
+  <section class="panel-precios" aria-label="Indicadores generales del relevamiento">
+    <div class="dato">
+      <span class="etiqueta">Brecha mediana</span>
+      <strong class="cifra destacada">{{ panorama.brecha_mediana_fmt }}</strong>
+      <span class="pct">en {{ panorama.productos_comparables_fmt }} productos comparables</span>
+    </div>
+    <div class="dato">
+      <span class="etiqueta">Ahorro vs. mediana</span>
+      <strong class="cifra">{{ panorama.ahorro_mediano_fmt }}</strong>
+      <span class="pct">eligiendo el mínimo frente al valor típico</span>
+    </div>
+    <div class="dato">
+      <span class="etiqueta">Cobertura relevada</span>
+      <strong class="cifra">{{ panorama.total_sucursales_fmt }}</strong>
+      <span class="pct">sucursales · {{ panorama.total_cadenas }} banderas · {{ panorama.total_provincias }} jurisdicciones</span>
+    </div>
+    <div class="dato">
+      <span class="etiqueta">Productos y promos</span>
+      <strong class="cifra">{{ panorama.total_productos_fmt }}</strong>
+      <span class="pct">{{ panorama.pct_registros_con_promo_fmt }} de ofertas con promo informada</span>
+    </div>
+  </section>
+
+  <section class="bloque no-print" id="descargas">
+    <h2>Archivos descargables</h2>
+    <p class="nota-campo">
+      Todos los archivos CSV están codificados en UTF-8 con BOM para abrirse directamente en Microsoft Excel y Google Sheets,
+      e incluyen fecha del relevamiento y atribución de fuentes en cada fila.
+    </p>
+    <div class="grilla-descargas">
+      {% for d in descargas %}
+      <article class="tarjeta-descarga{% if d.destacado %} tarjeta-descarga-destacada{% endif %}">
+        <div class="descarga-top">
+          <span class="badge-formato">{{ d.formato }}</span>
+          <span class="descarga-meta">{{ d.filas }} · {{ d.tamano }}</span>
+        </div>
+        <h3>{{ d.titulo }}</h3>
+        <p>{{ d.descripcion }}</p>
+        <a class="descarga-link" href="{{ d.url }}" download="{{ d.archivo }}">
+          Descargar <span>{{ d.archivo }}&nbsp;→</span>
+        </a>
+      </article>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="bloque" id="brechas">
+    <div class="bloque-cabecera">
+      <h2>Top 25 mayores brechas de precios</h2>
+      <a class="enlace-csv no-print" href="/datos/estadisticas/top_brechas_precios.csv" download>
+        Descargar Top 500 (.csv)
+      </a>
+    </div>
+    <p class="nota-campo">
+      Productos presentes en al menos 5 cadenas y 20 sucursales de todo el país, excluyendo valores atípicos extremos
+      (&gt; 3× la mediana). Ordenados por diferencia porcentual entre el precio mínimo y el máximo.
+    </p>
+    <div class="tabla-scroll">
+      <table class="tabla tabla-stats-brechas">
+        <thead>
+          <tr>
+            <th class="col-prod">Producto</th>
+            <th class="col-cat">Categoría</th>
+            <th class="num">Mínimo</th>
+            <th class="num col-med">Mediana</th>
+            <th class="num col-max">Máximo</th>
+            <th class="num">Brecha</th>
+            <th class="col-cad">Más barato en</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for b in top_brechas %}
+          <tr>
+            <td class="col-prod">
+              {% if b.ruta %}
+              <a href="{{ b.ruta }}">{{ b.producto }}</a>
+              {% else %}
+              {{ b.producto }}
+              {% endif %}
+              <span class="sub-movil">{{ b.categoria }} · {{ b.cadena_mas_barata }} · Máx. {{ b.precio_max_fmt }}</span>
+            </td>
+            <td class="col-cat">{{ b.categoria }}</td>
+            <td class="num precio-lista">{{ b.precio_min_fmt }}</td>
+            <td class="num col-med">{{ b.precio_mediana_fmt }}</td>
+            <td class="num col-max">{{ b.precio_max_fmt }}</td>
+            <td class="num"><strong>{{ b.brecha_pct_fmt }}</strong></td>
+            <td class="col-cad">{{ b.cadena_mas_barata }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="bloque" id="categorias">
+    <div class="bloque-cabecera">
+      <h2>Dispersión de precios por categoría</h2>
+      <a class="enlace-csv no-print" href="/datos/estadisticas/estadisticas_categorias.csv" download>
+        Descargar CSV
+      </a>
+    </div>
+    <p class="nota-campo">
+      Brecha mediana y promedio calculadas sobre productos comparables (presentes en 3 o más cadenas, o 2 o más en rubros de menor cobertura, sin atípicos extremos).
+    </p>
+    <div class="tabla-scroll">
+      <table class="tabla tabla-stats-cat">
+        <thead>
+          <tr>
+            <th>Categoría</th>
+            <th class="num">Productos</th>
+            <th class="num col-comp">Comparables</th>
+            <th class="num col-med">Mediana típica</th>
+            <th class="num">Brecha mediana</th>
+            <th class="num col-prom">Brecha promedio</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in por_categoria %}
+          <tr>
+            <td><a href="{{ c.url }}">{{ c.nombre }}</a></td>
+            <td class="num">{{ c.productos_relevados_fmt }}</td>
+            <td class="num col-comp">{{ c.productos_comparables_fmt }}</td>
+            <td class="num col-med">{{ c.precio_mediana_tipico_fmt }}</td>
+            <td class="num"><strong>{{ c.brecha_mediana_fmt }}</strong></td>
+            <td class="num col-prom">{{ c.brecha_promedio_fmt }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="bloque" id="provincias">
+    <div class="bloque-cabecera">
+      <h2>Índice de precios por provincia (Base 100 = mediana nacional)</h2>
+      <a class="enlace-csv no-print" href="/datos/estadisticas/estadisticas_provincias.csv" download>
+        Descargar CSV
+      </a>
+    </div>
+    <p class="nota-campo">
+      Comparación sobre la canasta de referencia nacional ({{ panorama.productos_canasta_referencia_fmt }} productos con presencia en ≥ 5 cadenas y ≥ 50 sucursales).
+      Un índice de <strong>105,0</strong> significa precios medianos 5% por encima de la mediana nacional; <strong>98,0</strong> indica 2% por debajo.
+    </p>
+    <div class="tabla-scroll">
+      <table class="tabla tabla-stats-prov">
+        <thead>
+          <tr>
+            <th>Provincia</th>
+            <th class="num">Sucursales</th>
+            <th class="num col-loc">Localidades</th>
+            <th class="num col-comp">Productos comparados</th>
+            <th class="num">Índice (Base 100)</th>
+            <th class="num">Dif. vs. país</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in por_provincia %}
+          <tr>
+            <td><a href="{{ p.url }}">{{ p.provincia }}</a></td>
+            <td class="num">{{ p.sucursales_fmt }}</td>
+            <td class="num col-loc">{{ p.localidades }}</td>
+            <td class="num col-comp">{{ p.productos_comparados_fmt }}</td>
+            <td class="num"><strong>{{ p.indice_fmt }}</strong></td>
+            <td class="num {% if p.diferencia_vs_nacional_pct is not none and p.diferencia_vs_nacional_pct < 0 %}dif-baja{% elif p.diferencia_vs_nacional_pct is not none and p.diferencia_vs_nacional_pct >= 3 %}dif-alta{% endif %}">
+              {{ p.diferencia_fmt }}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="bloque" id="cadenas">
+    <div class="bloque-cabecera">
+      <h2>Comparativa objetiva por cadena</h2>
+      <a class="enlace-csv no-print" href="/datos/estadisticas/estadisticas_cadenas.csv" download>
+        Descargar todas ({{ total_cadenas_csv }}) (.csv)
+      </a>
+    </div>
+    <p class="nota-campo">
+      Se muestran las banderas con al menos 200 productos en común con la canasta de referencia nacional (el archivo CSV incluye las {{ total_cadenas_csv }} banderas relevadas).
+      El porcentaje de promos refleja únicamente lo que cada cadena informa en el campo promocional del SEPA.
+    </p>
+    <div class="tabla-scroll">
+      <table class="tabla tabla-stats-cad">
+        <thead>
+          <tr>
+            <th>Bandera</th>
+            <th class="num">Sucursales</th>
+            <th class="num col-comp">Prod. comparados</th>
+            <th class="num">Índice (Base 100)</th>
+            <th class="num">% bajo mediana</th>
+            <th class="num col-promo">% con promo</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in por_cadena %}
+          <tr>
+            <td class="col-bandera">
+              <strong>{{ c.bandera }}</strong>
+              {% if c.tipo %}<span class="sub-tipo">{{ c.tipo }}</span>{% endif %}
+            </td>
+            <td class="num">{{ c.sucursales_fmt }}</td>
+            <td class="num col-comp">{{ c.productos_comparados_fmt }}</td>
+            <td class="num"><strong>{{ c.indice_fmt }}</strong></td>
+            <td class="num">{{ c.pct_bajo_mediana_fmt }}</td>
+            <td class="num col-promo">{{ c.pct_con_promo_fmt }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="bloque texto" id="como-citar">
+    <h2>Uso público, licencia y cómo citar</h2>
+    <p>
+      Toda la información estadística de esta página y sus archivos descargables se publica bajo licencia
+      <a href="{{ licencia_url }}" rel="noopener">Creative Commons Atribución 4.0 Internacional (CC BY 4.0)</a>,
+      elaborada sobre datos públicos del <strong>SEPA — Precios Claros</strong> (Secretaría de Comercio de la Nación,
+      licencia <a href="{{ sepa_licencia_url }}" rel="nofollow noopener">CC BY 2.5 AR</a>).
+      Podés copiar, redistribuir, graficar y utilizar los datos libremente —incluso en medios comerciales o informes
+      institucionales— <strong>siempre acreditando ambas fuentes</strong>.
+    </p>
+
+    <div class="cajas-cita">
+      <div class="caja-cita">
+        <div class="caja-cita-head">
+          <strong>Cita sugerida para prensa y redes sociales</strong>
+          <button type="button" class="btn-copiar no-print" data-copiar="cita-prensa">Copiar</button>
+        </div>
+        <p id="cita-prensa">{{ cita_prensa }}</p>
+      </div>
+      <div class="caja-cita">
+        <div class="caja-cita-head">
+          <strong>Cita sugerida para informes y trabajos académicos</strong>
+          <button type="button" class="btn-copiar no-print" data-copiar="cita-academica">Copiar</button>
+        </div>
+        <p id="cita-academica">{{ cita_academica }}</p>
+      </div>
+    </div>
+
+    <h3>Metodología y alcance</h3>
+    <ul class="lista-util">
+      <li><strong>Origen de los datos:</strong> volcado diario oficial del SEPA (Precios Claros), donde los comercios minoristas y mayoristas informan por ley sus precios de lista y promociones por sucursal.</li>
+      <li><strong>Limpieza de atípicos:</strong> se descartan registros fuera del rango $50–$5.000.000 y precios menores al 50% de la mediana del producto (en productos con ≥ 3 cadenas). Para rankings de brechas e índices relativos se excluyen además registros mayores a 3 veces la mediana (típicos errores de carga por bulto/caja).</li>
+      <li><strong>Uso de la mediana:</strong> priorizamos la mediana por sobre el promedio simple para que un precio mal cargado en una sucursal aislada no distorsione el valor típico del mercado.</li>
+      <li><strong>Índice relativo (Base 100):</strong> para cada producto de la canasta de referencia nacional (≥ 5 cadenas y ≥ 50 sucursales), se divide el precio mediano de la provincia o cadena por la mediana nacional del mismo producto y se toma la mediana de esos cocientes × 100.</li>
+      <li><strong>Independencia y aviso:</strong> Menor Precio no tiene vínculo con el Estado nacional ni con las cadenas relevadas. Los precios reflejan lo informado por cada comercio al SEPA y pueden diferir en góndola.</li>
+    </ul>
+  </section>
+</article>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  document.querySelectorAll('.btn-copiar').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var id = btn.getAttribute('data-copiar');
+      var el = document.getElementById(id);
+      if (!el) return;
+      var texto = el.textContent.trim();
+      var listo = function () {
+        var orig = btn.textContent;
+        btn.textContent = '¡Copiado!';
+        btn.classList.add('copiado');
+        setTimeout(function () {
+          btn.textContent = orig;
+          btn.classList.remove('copiado');
+        }, 1800);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(texto).then(listo, function () {});
+      } else {
+        var ta = document.createElement('textarea');
+        ta.value = texto;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); listo(); } catch (e) {}
+        document.body.removeChild(ta);
+      }
+    });
+  });
+})();
+</script>
+{% endblock %}
