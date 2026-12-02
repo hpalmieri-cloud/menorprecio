@@ -692,6 +692,8 @@ def main() -> None:
          "Qué datos usa Menor Precio y cómo se gestionan cookies y publicidad."),
         ("contacto", "contacto.html", "/contacto", "Contacto — Menor Precio",
          "Escribinos por precios mal informados, productos faltantes o cadenas ausentes."),
+        ("baja", "baja.html", "/baja", "Baja de correos — Menor Precio",
+         "Solicitá la baja de correos y comunicaciones de Menor Precio."),
         ("404", "404.html", "/404", "Página no encontrada — Menor Precio",
          "El producto o página solicitada no existe."),
     ]:

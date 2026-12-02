@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+
+{% block head %}
+<meta name="robots" content="noindex, nofollow">
+{% endblock %}
+
+{% block contenido %}
+<article class="contenedor ficha" style="max-width: 680px">
+  <header class="ficha-cabecera">
+    <h1>Baja de correos</h1>
+    <p class="ficha-meta">
+      Desuscripción de novedades, gacetillas y comunicaciones de Menor Precio.
+    </p>
+  </header>
+
+  <section class="bloque texto">
+    <p>
+      Si preferís no recibir más correos de <strong>menorprecio.com.ar</strong>,
+      confirmá tu dirección de correo abajo y la retiraremos de nuestra lista de
+      difusión de inmediato.
+    </p>
+
+    <div style="margin: 1.6rem 0;">
+      <form id="form-baja" action="https://api.web3forms.com/submit" method="POST" style="background: var(--fondo-alt); border: 1px solid var(--borde); border-radius: var(--radio); padding: 1.5rem; box-shadow: 0 2px 6px rgba(0,0,0,0.03);">
+        <input type="hidden" name="access_key" value="45c8ff1b-86c6-48ad-bd10-2d41a4c08277">
+        <input type="hidden" name="subject" value="[BAJA DE CORREOS] Solicitud de desuscripción — Menor Precio">
+        <input type="hidden" name="from_name" value="Menor Precio - Bajas">
+        <input type="hidden" id="baja-fecha" name="fecha_solicitud" value="">
+        <input type="checkbox" name="botcheck" style="display: none;">
+
+        <div style="margin-bottom: 1.1rem;">
+          <label for="baja-email" style="display: block; font-weight: 600; font-size: 0.95rem; margin-bottom: 0.35rem;">
+            Correo electrónico a dar de baja
+          </label>
+          <input type="email" id="baja-email" name="email" required placeholder="tuemail@ejemplo.com" autocomplete="email" style="width: 100%; padding: 0.75rem 0.9rem; border: 1px solid var(--borde); border-radius: 6px; font-size: 1rem; font-family: inherit; background: #fff; box-sizing: border-box;">
+        </div>
+
+        <div style="margin-bottom: 1.2rem;">
+          <label for="baja-motivo" style="display: block; font-weight: 600; font-size: 0.9rem; margin-bottom: 0.35rem; color: var(--tinta-suave);">
+            Motivo (opcional)
+          </label>
+          <select id="baja-motivo" name="motivo" style="width: 100%; padding: 0.7rem 0.9rem; border: 1px solid var(--borde); border-radius: 6px; font-size: 0.95rem; font-family: inherit; background: #fff; box-sizing: border-box;">
+            <option value="No deseo recibir más correos">No deseo recibir más correos</option>
+            <option value="No corresponde a mi área o sección">No corresponde a mi área o sección</option>
+            <option value="Prefiero consultar el sitio directamente">Prefiero consultar el sitio directamente</option>
+            <option value="Otro">Otro</option>
+          </select>
+        </div>
+
+        <button type="submit" id="btn-baja" class="btn-primario" style="border-radius: 8px; padding: 0.75rem 1.5rem;">
+          Confirmar baja
+        </button>
+
+        <div id="resultado-baja" style="margin-top: 1rem; display: none; padding: 0.9rem 1rem; border-radius: 6px; font-size: 0.95rem; line-height: 1.45;"></div>
+      </form>
+    </div>
+
+    <p style="font-size: 0.9rem; color: var(--tinta-suave);">
+      También podés solicitar la baja escribiendo directamente a
+      <strong><a href="mailto:hola@menorprecio.com.ar?subject=Baja%20de%20correos">hola@menorprecio.com.ar</a></strong>
+      con el asunto <em>«Baja de correos»</em>.
+    </p>
+  </section>
+</article>
+
+<script>
+  (function () {
+    const params = new URLSearchParams(window.location.search);
+    const emailParam = (params.get('email') || '').trim();
+    const inputEmail = document.getElementById('baja-email');
+    const inputFecha = document.getElementById('baja-fecha');
+    const form = document.getElementById('form-baja');
+    const resultado = document.getElementById('resultado-baja');
+    const btn = document.getElementById('btn-baja');
+
+    if (emailParam && inputEmail) {
+      inputEmail.value = emailParam;
+    }
+
+    if (!form) return;
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (inputFecha) {
+        inputFecha.value = new Date().toISOString();
+      }
+      btn.disabled = true;
+      btn.style.opacity = '0.7';
+      btn.innerText = 'Procesando baja...';
+      resultado.style.display = 'block';
+      resultado.style.background = 'var(--azul-claro)';
+      resultado.style.color = 'var(--azul)';
+      resultado.innerText = 'Registrando tu solicitud de baja...';
+
+      const data = Object.fromEntries(new FormData(form));
+      data.message = 'Solicitud de baja de lista de difusión para: ' + (data.email || '') + ' (Motivo: ' + (data.motivo || 'Sin especificar') + ')';
+
+      fetch('https://api.web3forms.com/submit', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        },
+        body: JSON.stringify(data)
+      })
+      .then(async (response) => {
+        const res = await response.json();
+        if (response.status === 200) {
+          resultado.style.background = '#e6f4ea';
+          resultado.style.color = '#137333';
+          resultado.innerText = 'Listo, registramos tu baja. No volveremos a enviarte correos a ' + (data.email || 'esa dirección') + '.';
+          btn.style.display = 'none';
+        } else {
+          resultado.style.background = '#fce8e6';
+          resultado.style.color = '#c5221f';
+          resultado.innerText = res.message || 'No pudimos registrar la solicitud. Escribinos a hola@menorprecio.com.ar y te damos de baja en el acto.';
+          btn.disabled = false;
+          btn.style.opacity = '1';
+          btn.innerText = 'Confirmar baja';
+        }
+      })
+      .catch(() => {
+        resultado.style.background = '#fce8e6';
+        resultado.style.color = '#c5221f';
+        resultado.innerText = 'Error de conexión. Podés escribirnos a hola@menorprecio.com.ar con el asunto "Baja de correos" y te retiramos de inmediato.';
+        btn.disabled = false;
+        btn.style.opacity = '1';
+        btn.innerText = 'Confirmar baja';
+      });
+    });
+  })();
+</script>
+{% endblock %}
