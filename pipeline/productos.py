@@ -12,6 +12,7 @@ from config import (
     PRECIOS_CORTES_PARQUET,
     PRECIOS_PARQUET,
     PRODUCTOS_PARQUET,
+    RATIO_MAXIMO_MEDIANA,
     RATIO_MINIMO_MEDIANA,
 )
 from cortes import construir_precios_cortes
@@ -73,19 +74,33 @@ def construir() -> None:
     case = _case_sql()
     con.execute(f"""
         CREATE OR REPLACE TABLE productos AS
-        WITH stats AS (
+        WITH por_cadena AS (
             SELECT
                 ean,
-                MEDIAN(precio_lista) AS med,
-                COUNT(DISTINCT id_comercio) AS n_cadenas
+                id_comercio,
+                MEDIAN(precio_lista) AS med_cad
             FROM p
+            GROUP BY ean, id_comercio
+        ),
+        stats AS (
+            SELECT
+                ean,
+                MEDIAN(med_cad) AS med,
+                COUNT(*) AS n_cadenas
+            FROM por_cadena
             GROUP BY ean
         ),
         p_valido AS (
             SELECT p.*
             FROM p
             JOIN stats s ON p.ean = s.ean
-            WHERE NOT (s.n_cadenas >= 3 AND p.precio_lista < s.med * {RATIO_MINIMO_MEDIANA})
+            WHERE NOT (
+                s.n_cadenas >= 3
+                AND (
+                    p.precio_lista < s.med * {RATIO_MINIMO_MEDIANA}
+                    OR p.precio_lista > s.med * {RATIO_MAXIMO_MEDIANA}
+                )
+            )
         ),
         base AS (
             SELECT

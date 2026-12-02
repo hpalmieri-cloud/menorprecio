@@ -51,14 +51,14 @@
 
   <section class="panel-precios" aria-label="Indicadores generales del relevamiento">
     <div class="dato">
-      <span class="etiqueta">Brecha mediana</span>
+      <span class="etiqueta">Brecha mediana (P5–P95)</span>
       <strong class="cifra destacada">{{ panorama.brecha_mediana_fmt }}</strong>
-      <span class="pct">en {{ panorama.productos_comparables_fmt }} productos comparables</span>
+      <span class="pct">en {{ panorama.productos_comparables_fmt }} productos de supermercados</span>
     </div>
     <div class="dato">
       <span class="etiqueta">Ahorro vs. mediana</span>
       <strong class="cifra">{{ panorama.ahorro_mediano_fmt }}</strong>
-      <span class="pct">eligiendo el mínimo frente al valor típico</span>
+      <span class="pct">tramo más económico (P5) frente al valor típico</span>
     </div>
     <div class="dato">
       <span class="etiqueta">Cobertura relevada</span>
@@ -103,8 +103,8 @@
       </a>
     </div>
     <p class="nota-campo">
-      Productos presentes en al menos 5 cadenas y 20 sucursales de todo el país, excluyendo valores atípicos extremos
-      (&gt; 3× la mediana). Ordenados por diferencia porcentual entre el precio mínimo y el máximo.
+      Productos de supermercados presentes en al menos 5 banderas y 30 sucursales (excluyendo estaciones de servicio y valores atípicos).
+      Ordenados por <strong>brecha robusta P5–P95</strong> (compara el 5% más económico contra el 5% más caro para evitar errores de sucursales aisladas).
     </p>
     <div class="tabla-scroll">
       <table class="tabla tabla-stats-brechas">
@@ -112,10 +112,10 @@
           <tr>
             <th class="col-prod">Producto</th>
             <th class="col-cat">Categoría</th>
-            <th class="num">Mínimo</th>
+            <th class="num">Económico (P5)</th>
             <th class="num col-med">Mediana</th>
-            <th class="num col-max">Máximo</th>
-            <th class="num">Brecha</th>
+            <th class="num col-max">Alto (P95)</th>
+            <th class="num">Brecha P5–P95</th>
             <th class="col-cad">Más barato en</th>
           </tr>
         </thead>
@@ -128,12 +128,12 @@
               {% else %}
               {{ b.producto }}
               {% endif %}
-              <span class="sub-movil">{{ b.categoria }} · {{ b.cadena_mas_barata }} · Máx. {{ b.precio_max_fmt }}</span>
+              <span class="sub-movil">{{ b.categoria }} · {{ b.cadena_mas_barata }} · P95 {{ b.precio_p95_fmt }}</span>
             </td>
             <td class="col-cat">{{ b.categoria }}</td>
-            <td class="num precio-lista">{{ b.precio_min_fmt }}</td>
+            <td class="num precio-lista">{{ b.precio_p05_fmt }}</td>
             <td class="num col-med">{{ b.precio_mediana_fmt }}</td>
-            <td class="num col-max">{{ b.precio_max_fmt }}</td>
+            <td class="num col-max">{{ b.precio_p95_fmt }}</td>
             <td class="num"><strong>{{ b.brecha_pct_fmt }}</strong></td>
             <td class="col-cad">{{ b.cadena_mas_barata }}</td>
           </tr>
@@ -295,9 +295,9 @@
     <h3>Metodología y alcance</h3>
     <ul class="lista-util">
       <li><strong>Origen de los datos:</strong> volcado diario oficial del SEPA (Precios Claros), donde los comercios minoristas y mayoristas informan por ley sus precios de lista y promociones por sucursal.</li>
-      <li><strong>Limpieza de atípicos:</strong> se descartan registros fuera del rango $50–$5.000.000 y precios menores al 50% de la mediana del producto (en productos con ≥ 3 cadenas). Para rankings de brechas e índices relativos se excluyen además registros mayores a 3 veces la mediana (típicos errores de carga por bulto/caja).</li>
-      <li><strong>Uso de la mediana:</strong> priorizamos la mediana por sobre el promedio simple para que un precio mal cargado en una sucursal aislada no distorsione el valor típico del mercado.</li>
-      <li><strong>Índice relativo (Base 100):</strong> para cada producto de la canasta de referencia nacional (≥ 5 cadenas y ≥ 50 sucursales), se divide el precio mediano de la provincia o cadena por la mediana nacional del mismo producto y se toma la mediana de esos cocientes × 100.</li>
+      <li><strong>Limpieza de atípicos por mediana entre cadenas:</strong> se descartan registros fuera del rango $50–$5.000.000. En productos presentes en ≥ 3 cadenas, se calcula la mediana de cada cadena y luego la mediana entre cadenas (evitando que una sola cadena con cientos de sucursales distorsione la referencia si carga un precio desactualizado o de unidad vs. pack), descartando valores por debajo de 0,5× o por encima de 2,5× esa referencia.</li>
+      <li><strong>Brecha robusta P5–P95 y exclusión de estaciones de servicio:</strong> los rankings de brechas e índices provinciales comparan exclusivamente supermercados, hipermercados y autoservicios (excluyen tiendas de estaciones de servicio) y utilizan los percentiles 5 y 95 para evitar que un error de carga en 1 o 2 sucursales aisladas infle las diferencias. Los archivos CSV incluyen también el mínimo y el máximo absolutos.</li>
+      <li><strong>Índice relativo (Base 100):</strong> para cada producto de la canasta de referencia nacional (≥ 5 banderas y ≥ 50 sucursales de supermercados), se divide el precio mediano de la provincia o cadena por la mediana nacional del mismo producto y se toma la mediana de esos cocientes × 100.</li>
       <li><strong>Independencia y aviso:</strong> Menor Precio no tiene vínculo con el Estado nacional ni con las cadenas relevadas. Los precios reflejan lo informado por cada comercio al SEPA y pueden diferir en góndola.</li>
     </ul>
   </section>

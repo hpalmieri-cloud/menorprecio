@@ -15,7 +15,14 @@ from pathlib import Path
 
 import duckdb
 
-from config import PRECIOS_CORTES_PARQUET, PRECIOS_PARQUET, PRODUCTOS_PARQUET
+from config import (
+    ESTACIONES_SERVICIO,
+    PRECIOS_CORTES_PARQUET,
+    PRECIOS_PARQUET,
+    PRODUCTOS_PARQUET,
+    RATIO_MAXIMO_MEDIANA,
+    RATIO_MINIMO_MEDIANA,
+)
 from ubicaciones import PROVINCIAS, iso_provincia, slug_provincia
 
 FUENTE_CORTO = (
@@ -24,10 +31,6 @@ FUENTE_CORTO = (
 )
 LICENCIA_URL = "https://creativecommons.org/licenses/by/4.0/deed.es"
 SEPA_LICENCIA_URL = "https://www.preciosclaros.gob.ar/terminos_y_condiciones.html"
-
-# Límite superior anti-outliers para estadísticas agregadas y ranking de brechas:
-# descarta errores evidentes de carga en el SEPA (por ej. precio por bulto/caja).
-RATIO_MAXIMO_MEDIANA = 3.0
 
 CATEGORIAS_CANASTA = (
     "almacen",
@@ -87,6 +90,7 @@ def _escribir_csv(ruta: Path, columnas: list[str], filas: list[dict]) -> int:
 
 
 def _texto_leeme(fecha: date, fecha_larga: str, panorama: dict) -> str:
+    estaciones = ", ".join(ESTACIONES_SERVICIO)
     return f"""ESTADISTICAS PUBLICAS DE MENOR PRECIO
 ======================================
 
@@ -125,19 +129,23 @@ ARCHIVOS INCLUIDOS EN ESTE PAQUETE
     Resumen completo estructurado en JSON (panorama, categorias, provincias,
     cadenas y rankings) listo para aplicaciones, graficos o scripts.
 - estadisticas_categorias.csv
-    Indicadores por rubro (cantidad de productos, precios tipicos y brechas).
+    Indicadores por rubro (cantidad de productos, precios tipicos y brechas
+    robustas P5-P95).
 - estadisticas_provincias.csv
     Cobertura (sucursales, localidades, cadenas) e indice de precios relativo
-    a la mediana nacional (base 100 = mediana nacional) por jurisdiccion.
+    a la mediana nacional (base 100 = mediana nacional) en supermercados por
+    jurisdiccion.
 - estadisticas_cadenas.csv
     Cobertura, indice de precios relativo a la mediana nacional, porcentaje
-    de productos por debajo de la mediana y porcentaje de ofertas con promo.
+    de productos por debajo de la mediana y porcentaje de ofertas con promo
+    (con columna es_estacion_servicio para filtrar formatos).
 - top_brechas_precios.csv
-    Hasta 500 productos comparables (presentes en >= 5 cadenas y >= 20
-    sucursales) con mayor dispersion porcentual entre minimo y maximo.
+    Hasta 500 productos comparables de supermercados (presentes en >= 5
+    banderas y >= 30 sucursales) ordenados por brecha robusta P5-P95 (descarta
+    el 5% extremo en cada punta para evitar errores de sucursales aisladas).
 - canasta_productos_mas_relevados.csv
     Hasta 1.000 productos de consumo masivo con mayor cobertura en sucursales
-    del pais (minimo, mediana, maximo y brecha) para seguimiento periodico.
+    del pais (P5, mediana, P95, minimo, maximo y brecha) para seguimiento.
 
 METODOLOGIA RESUMIDA
 --------------------
@@ -146,17 +154,23 @@ METODOLOGIA RESUMIDA
   {panorama['total_sucursales_fmt']} sucursales de {panorama['total_cadenas']}
   cadenas/banderas en {panorama['total_localidades_fmt']} localidades de las
   {panorama['total_provincias']} jurisdicciones del pais.
-- Limpieza de atipicos: se descartan precios fuera del rango $50-$5.000.000 y
-  precios menores al 50% de la mediana del producto (en productos con >= 3
-  cadenas). Para indicadores agregados de brecha e indices relativos, se
-  excluyen ademas precios superiores a 3 veces la mediana del producto
-  (tipicos errores de carga por bulto/caja en el volcado original).
+- Limpieza de atipicos por mediana entre cadenas: en productos presentes en
+  >= 3 cadenas, se calcula primero la mediana de cada cadena y luego la
+  mediana entre cadenas (para que una cadena con cientos de sucursales no
+  arrastre la referencia si carga un precio desactualizado o por unidad vs.
+  pack). Se descartan precios fuera de [0,5x ; 2,5x] de esa referencia.
+- Exclusion de estaciones de servicio en indicadores de supermercados: para
+  comparar exclusivamente supermercados, hipermercados y autoservicios, los
+  rankings de brechas e indices provinciales excluyen tiendas de estaciones de
+  servicio ({estaciones}).
+- Brecha robusta P5-P95: mide la diferencia porcentual entre el percentil 5
+  (tramo mas economico) y el percentil 95 (tramo mas caro) de las sucursales
+  relevadas, evitando que un error de carga en 1 o 2 sucursales aisladas
+  distorsione el ranking. Los CSV incluyen tambien minimo y maximo absolutos.
 - Indice de precios relativo (base 100 = mediana nacional): para cada producto
   de la canasta de referencia nacional (>= 5 cadenas y >= 50 sucursales), se
   divide el precio mediano de la provincia o cadena por la mediana nacional del
   mismo producto, y se toma la mediana de esos cocientes multiplicada por 100.
-  Un valor de 105,0 indica precios tipicamente 5% por encima de la mediana
-  nacional; un valor de 95,0 indica precios 5% por debajo.
 - Promociones: el porcentaje de ofertas con promo refleja unicamente las filas
   donde el comercio informo precio promocional en el archivo oficial del SEPA.
 
@@ -185,12 +199,29 @@ def generar_estadisticas(
     fecha_iso = fecha.isoformat()
     prod_sql = PRODUCTOS_PARQUET.as_posix()
     prec_sql = PRECIOS_PARQUET.as_posix()
+    estaciones_sql = ", ".join(f"'{e}'" for e in ESTACIONES_SERVICIO)
 
     if PRECIOS_CORTES_PARQUET.exists():
         cortes_sql = PRECIOS_CORTES_PARQUET.as_posix()
         n_cortes = con.execute(f"SELECT COUNT(*) FROM '{cortes_sql}'").fetchone()[0]
+        fuente_super = (
+            f"SELECT ean, TRIM(bandera) AS bandera, precio_lista, localidad, provincia, suc_key "
+            f"FROM '{prec_sql}' "
+            f"WHERE precio_lista > 0 AND bandera IS NOT NULL AND TRIM(bandera) != '' "
+            f"  AND TRIM(bandera) NOT IN ({estaciones_sql}) "
+            f"UNION ALL "
+            f"SELECT ean, TRIM(bandera) AS bandera, precio_lista, localidad, provincia, suc_key "
+            f"FROM '{cortes_sql}' "
+            f"WHERE precio_lista > 0 AND bandera IS NOT NULL AND TRIM(bandera) != ''"
+        )
     else:
         n_cortes = 0
+        fuente_super = (
+            f"SELECT ean, TRIM(bandera) AS bandera, precio_lista, localidad, provincia, suc_key "
+            f"FROM '{prec_sql}' "
+            f"WHERE precio_lista > 0 AND bandera IS NOT NULL AND TRIM(bandera) != '' "
+            f"  AND TRIM(bandera) NOT IN ({estaciones_sql})"
+        )
 
     # 1. Panorama general sobre precios.parquet
     (
@@ -209,71 +240,119 @@ def generar_estadisticas(
 
     total_registros = (n_reg_precios or 0) + (n_cortes or 0)
 
-    # 2. Métricas globales de brecha sobre productos bien comparables (sin outliers extremos)
+    # 2. Tabla temporal con distribución robusta P5-P95 por producto (solo supermercados, sin atípicos).
+    # Se filtran previamente los productos comparables para mantener el uso de RAM muy por debajo de 1 GB.
+    con.execute("SET preserve_insertion_order = false")
+    con.execute("DROP TABLE IF EXISTS _stats_super_prod")
+    con.execute(f"""
+        CREATE TEMP TABLE _stats_super_prod AS
+        WITH prod_ok AS (
+            SELECT ean, nombre, COALESCE(marca_limpia, marca, '') AS marca,
+                   categoria, precio_mediana AS ref_med
+            FROM '{prod_sql}'
+            WHERE categoria != 'otros'
+              AND (ean LIKE 'corte-%' OR NOT (ean LIKE '0%' OR ean LIKE '2%'))
+              AND precio_mediana > 0
+              AND n_cadenas >= CASE
+                  WHEN categoria IN ('electro', 'bazar', 'textil', 'construccion', 'carne_fresca')
+                  THEN 2 ELSE 3 END
+        )
+        SELECT
+            a.ean,
+            ANY_VALUE(p.nombre) AS nombre,
+            ANY_VALUE(p.marca) AS marca,
+            ANY_VALUE(p.categoria) AS categoria,
+            COUNT(DISTINCT a.bandera) AS n_banderas,
+            COUNT(*) AS n_sucursales,
+            ROUND(MIN(a.precio_lista), 2) AS precio_min,
+            ROUND(QUANTILE_DISC(a.precio_lista, 0.05), 2) AS precio_p05,
+            ROUND(QUANTILE_DISC(a.precio_lista, 0.50), 2) AS precio_mediana,
+            ROUND(QUANTILE_DISC(a.precio_lista, 0.95), 2) AS precio_p95,
+            ROUND(MAX(a.precio_lista), 2) AS precio_max,
+            arg_min(a.bandera, a.precio_lista) AS mejor_bandera,
+            arg_min(a.localidad, a.precio_lista) AS mejor_localidad,
+            arg_max(a.bandera, a.precio_lista) AS max_bandera
+        FROM ({fuente_super}) a
+        JOIN prod_ok p ON a.ean = p.ean
+        WHERE a.precio_lista >= p.ref_med * {RATIO_MINIMO_MEDIANA}
+          AND a.precio_lista <= p.ref_med * {RATIO_MAXIMO_MEDIANA}
+        GROUP BY a.ean
+    """)
+
+    # 2b. Métricas globales de brecha robusta (productos en >= 5 banderas y >= 30 sucursales)
     (
         n_comparables,
         brecha_mediana_pct,
         brecha_promedio_pct,
         ahorro_mediano_pct,
-    ) = con.execute(f"""
+    ) = con.execute("""
         SELECT
             COUNT(*),
-            ROUND(MEDIAN((precio_max - precio_min) / precio_min * 100), 1),
-            ROUND(AVG((precio_max - precio_min) / precio_min * 100), 1),
-            ROUND(MEDIAN((precio_mediana - precio_min) / precio_mediana * 100), 1)
-        FROM '{prod_sql}'
-        WHERE categoria != 'otros'
-          AND (ean LIKE 'corte-%' OR NOT (ean LIKE '0%' OR ean LIKE '2%'))
-          AND n_cadenas >= 5
-          AND n_sucursales >= 20
-          AND precio_min > 0
-          AND precio_mediana > 0
-          AND precio_max <= precio_mediana * {RATIO_MAXIMO_MEDIANA}
+            ROUND(MEDIAN((precio_p95 - precio_p05) / NULLIF(precio_p05, 0) * 100), 1),
+            ROUND(AVG((precio_p95 - precio_p05) / NULLIF(precio_p05, 0) * 100), 1),
+            ROUND(MEDIAN((precio_mediana - precio_p05) / NULLIF(precio_mediana, 0) * 100), 1)
+        FROM _stats_super_prod
+        WHERE n_banderas >= 5 AND n_sucursales >= 30 AND precio_p05 > 0 AND precio_mediana > 0
     """).fetchone()
 
     # 3. Estadísticas por categoría (las 16 categorías clasificadas)
-    cat_rows = con.execute(f"""
-        WITH base AS (
-            SELECT
-                categoria,
-                ean,
-                n_cadenas,
-                n_sucursales,
-                precio_min,
-                precio_mediana,
-                precio_max,
-                CASE
-                    WHEN (ean LIKE 'corte-%' OR NOT (ean LIKE '0%' OR ean LIKE '2%'))
-                     AND n_cadenas >= CASE
-                         WHEN categoria IN ('electro', 'bazar', 'textil', 'construccion', 'carne_fresca')
-                         THEN 2 ELSE 3 END
-                     AND precio_min > 0
-                     AND precio_mediana > 0
-                     AND precio_max <= precio_mediana * {RATIO_MAXIMO_MEDIANA}
-                    THEN 1 ELSE 0
-                END AS comparable
-            FROM '{prod_sql}'
-            WHERE categoria != 'otros'
-        )
+    cat_totales = dict(con.execute(f"""
+        SELECT categoria, COUNT(*)
+        FROM '{prod_sql}'
+        WHERE categoria != 'otros'
+        GROUP BY 1
+    """).fetchall())
+
+    cat_rows = con.execute("""
         SELECT
             categoria,
-            COUNT(*) AS productos_relevados,
-            SUM(comparable) AS productos_comparables,
-            ROUND(MEDIAN(precio_min) FILTER (WHERE comparable = 1), 0) AS precio_min_mediano,
-            ROUND(MEDIAN(precio_mediana) FILTER (WHERE comparable = 1), 0) AS precio_mediana_tipico,
-            ROUND(MEDIAN((precio_max - precio_min) / precio_min * 100) FILTER (WHERE comparable = 1), 1) AS brecha_mediana_pct,
-            ROUND(AVG((precio_max - precio_min) / precio_min * 100) FILTER (WHERE comparable = 1), 1) AS brecha_promedio_pct,
-            ROUND(AVG(n_sucursales) FILTER (WHERE comparable = 1), 1) AS suc_prom
-        FROM base
+            COUNT(*) FILTER (
+                WHERE n_banderas >= CASE
+                    WHEN categoria IN ('electro', 'bazar', 'textil', 'construccion', 'carne_fresca')
+                    THEN 2 ELSE 3 END
+                  AND precio_p05 > 0
+            ) AS productos_comparables,
+            ROUND(MEDIAN(precio_p05) FILTER (
+                WHERE n_banderas >= CASE
+                    WHEN categoria IN ('electro', 'bazar', 'textil', 'construccion', 'carne_fresca')
+                    THEN 2 ELSE 3 END
+                  AND precio_p05 > 0
+            ), 0) AS precio_p05_mediano,
+            ROUND(MEDIAN(precio_mediana) FILTER (
+                WHERE n_banderas >= CASE
+                    WHEN categoria IN ('electro', 'bazar', 'textil', 'construccion', 'carne_fresca')
+                    THEN 2 ELSE 3 END
+                  AND precio_p05 > 0
+            ), 0) AS precio_mediana_tipico,
+            ROUND(MEDIAN((precio_p95 - precio_p05) / NULLIF(precio_p05, 0) * 100) FILTER (
+                WHERE n_banderas >= CASE
+                    WHEN categoria IN ('electro', 'bazar', 'textil', 'construccion', 'carne_fresca')
+                    THEN 2 ELSE 3 END
+                  AND precio_p05 > 0
+            ), 1) AS brecha_mediana_pct,
+            ROUND(AVG((precio_p95 - precio_p05) / NULLIF(precio_p05, 0) * 100) FILTER (
+                WHERE n_banderas >= CASE
+                    WHEN categoria IN ('electro', 'bazar', 'textil', 'construccion', 'carne_fresca')
+                    THEN 2 ELSE 3 END
+                  AND precio_p05 > 0
+            ), 1) AS brecha_promedio_pct,
+            ROUND(AVG(n_sucursales) FILTER (
+                WHERE n_banderas >= CASE
+                    WHEN categoria IN ('electro', 'bazar', 'textil', 'construccion', 'carne_fresca')
+                    THEN 2 ELSE 3 END
+                  AND precio_p05 > 0
+            ), 1) AS suc_prom
+        FROM _stats_super_prod
         GROUP BY categoria
-        ORDER BY productos_relevados DESC
     """).fetchall()
+    cat_stats_map = {r[0]: r[1:] for r in cat_rows}
 
     por_categoria = []
     por_categoria_csv = []
-    for (
-        cat_slug, n_rel, n_comp, pmin_med, pmed_tip, b_med, b_prom, suc_prom
-    ) in cat_rows:
+    for cat_slug, n_rel in sorted(cat_totales.items(), key=lambda kv: -kv[1]):
+        n_comp, p05_med, pmed_tip, b_med, b_prom, suc_prom = cat_stats_map.get(
+            cat_slug, (0, None, None, None, None, None)
+        )
         nombre = nombres_categoria.get(cat_slug, cat_slug.title())
         por_categoria.append({
             "slug": cat_slug,
@@ -282,8 +361,8 @@ def generar_estadisticas(
             "productos_relevados_fmt": _fmt_entero(n_rel or 0),
             "productos_comparables": int(n_comp or 0),
             "productos_comparables_fmt": _fmt_entero(n_comp or 0),
-            "precio_min_mediano_ars": float(pmin_med) if pmin_med is not None else None,
-            "precio_min_mediano_fmt": _fmt_ars(pmin_med),
+            "precio_min_mediano_ars": float(p05_med) if p05_med is not None else None,
+            "precio_min_mediano_fmt": _fmt_ars(p05_med),
             "precio_mediana_tipico_ars": float(pmed_tip) if pmed_tip is not None else None,
             "precio_mediana_tipico_fmt": _fmt_ars(pmed_tip),
             "brecha_mediana_pct": float(b_med) if b_med is not None else None,
@@ -299,24 +378,22 @@ def generar_estadisticas(
             "categoria": nombre,
             "productos_relevados": int(n_rel or 0),
             "productos_comparables": int(n_comp or 0),
-            "precio_min_mediano_ars": round(pmin_med) if pmin_med is not None else "",
+            "precio_p05_mediano_ars": round(p05_med) if p05_med is not None else "",
             "precio_mediana_tipico_ars": round(pmed_tip) if pmed_tip is not None else "",
-            "brecha_mediana_pct": b_med if b_med is not None else "",
-            "brecha_promedio_pct": b_prom if b_prom is not None else "",
+            "brecha_p05_p95_mediana_pct": b_med if b_med is not None else "",
+            "brecha_p05_p95_promedio_pct": b_prom if b_prom is not None else "",
             "sucursales_promedio_por_producto": suc_prom if suc_prom is not None else "",
             "fuente": FUENTE_CORTO,
         })
 
     # 4. Canasta de referencia nacional y mapa normalizado de provincias ISO
     con.execute("DROP TABLE IF EXISTS _stats_ref")
-    con.execute("DROP TABLE IF EXISTS _stats_prov_map")
-    con.execute(f"""
+    con.execute("""
         CREATE TEMP TABLE _stats_ref AS
         SELECT ean, precio_mediana
-        FROM '{prod_sql}'
-        WHERE categoria != 'otros'
-          AND NOT (ean LIKE '0%' OR ean LIKE '2%')
-          AND n_cadenas >= 5
+        FROM _stats_super_prod
+        WHERE NOT (ean LIKE 'corte-%')
+          AND n_banderas >= 5
           AND n_sucursales >= 50
           AND precio_mediana > 0
     """)
@@ -335,7 +412,7 @@ def generar_estadisticas(
     if prov_map_rows:
         con.executemany("INSERT INTO _stats_prov_map VALUES (?, ?)", prov_map_rows)
 
-    # 4a. Estadísticas por provincia (cobertura + índice relativo a mediana nacional)
+    # 4a. Estadísticas por provincia (cobertura e índice de supermercados)
     loc_por_prov: dict[str, int] = {}
     for loc in localidades:
         loc_por_prov[loc["iso"]] = loc_por_prov.get(loc["iso"], 0) + 1
@@ -349,6 +426,7 @@ def generar_estadisticas(
             ROUND(AVG(CASE WHEN p.promo1 IS NOT NULL OR p.promo2 IS NOT NULL THEN 1.0 ELSE 0.0 END) * 100, 1) AS pct_promo
         FROM '{prec_sql}' p
         JOIN _stats_prov_map m ON p.provincia = m.provincia
+        WHERE TRIM(p.bandera) NOT IN ({estaciones_sql})
         GROUP BY 1
     """).fetchall()
 
@@ -363,7 +441,8 @@ def generar_estadisticas(
             JOIN _stats_prov_map m ON p.provincia = m.provincia
             JOIN _stats_ref r ON p.ean = r.ean
             WHERE p.precio_lista > 0
-              AND p.precio_lista >= r.precio_mediana * 0.5
+              AND TRIM(p.bandera) NOT IN ({estaciones_sql})
+              AND p.precio_lista >= r.precio_mediana * {RATIO_MINIMO_MEDIANA}
               AND p.precio_lista <= r.precio_mediana * {RATIO_MAXIMO_MEDIANA}
             GROUP BY 1, 2, 4
         )
@@ -376,7 +455,7 @@ def generar_estadisticas(
         GROUP BY 1
     """).fetchall()
 
-    prov_cov_map: dict[str, dict] = {
+    prov_cov_map = {
         iso: {
             "sucursales": int(suc or 0),
             "cadenas": int(cad or 0),
@@ -385,8 +464,7 @@ def generar_estadisticas(
         }
         for iso, suc, cad, prods, pct_p in prov_cov
     }
-
-    prov_idx_map: dict[str, dict] = {
+    prov_idx_map = {
         iso: {
             "productos_comparados": int(n_comp or 0),
             "indice_mediano": float(idx_med) if idx_med is not None else None,
@@ -431,7 +509,6 @@ def generar_estadisticas(
             "url": f"/precios/zona/{slug_provincia(iso)}/",
         })
 
-    # Ordenar por índice de menor a mayor (las provincias más económicas primero)
     por_provincia.sort(key=lambda r: (
         r["indice_precio_nacional"] if r["indice_precio_nacional"] is not None else 9999.0,
         r["provincia"],
@@ -441,7 +518,7 @@ def generar_estadisticas(
             "fecha_relevamiento": fecha_iso,
             "provincia_iso": r["iso"],
             "provincia": r["provincia"],
-            "sucursales": r["sucursales"],
+            "sucursales_supermercados": r["sucursales"],
             "localidades": r["localidades"],
             "cadenas": r["cadenas"],
             "productos_totales": r["productos_totales"],
@@ -452,7 +529,7 @@ def generar_estadisticas(
             "fuente": FUENTE_CORTO,
         })
 
-    # 4b. Estadísticas por cadena / bandera
+    # 4b. Estadísticas por cadena / bandera (CSV incluye todas + flag es_estacion_servicio)
     cad_cov = con.execute(f"""
         SELECT
             TRIM(p.bandera) AS bandera,
@@ -480,7 +557,7 @@ def generar_estadisticas(
             WHERE p.precio_lista > 0
               AND p.bandera IS NOT NULL
               AND TRIM(p.bandera) != ''
-              AND p.precio_lista >= r.precio_mediana * 0.5
+              AND p.precio_lista >= r.precio_mediana * {RATIO_MINIMO_MEDIANA}
               AND p.precio_lista <= r.precio_mediana * {RATIO_MAXIMO_MEDIANA}
             GROUP BY 1, 2, 4
         )
@@ -502,6 +579,7 @@ def generar_estadisticas(
         for bandera, n_comp, idx_med, pct_bm in cad_idx_rows
     }
 
+    estaciones_set = set(ESTACIONES_SERVICIO)
     por_cadena = []
     por_cadena_csv = []
     for bandera, razon, tipo, suc, provs, prods, pct_p in cad_cov:
@@ -509,11 +587,13 @@ def generar_estadisticas(
         n_comp = idx.get("productos_comparados", 0)
         indice = idx.get("indice_mediano")
         pct_bm = idx.get("pct_bajo_mediana")
-        tipo_limpio = (tipo or "").strip().title()
+        es_est = bandera in estaciones_set
+        tipo_limpio = "Estación de servicio" if es_est else (tipo or "").strip().title()
         por_cadena.append({
             "bandera": bandera,
             "razon_social": (razon or "").strip(),
             "tipo": tipo_limpio,
+            "es_estacion_servicio": es_est,
             "sucursales": int(suc or 0),
             "sucursales_fmt": _fmt_entero(suc or 0),
             "provincias": int(provs or 0),
@@ -530,6 +610,7 @@ def generar_estadisticas(
         })
 
     por_cadena.sort(key=lambda r: (
+        1 if r["es_estacion_servicio"] else 0,
         0 if r["productos_comparados"] >= 200 else 1,
         r["indice_precio_nacional"] if r["indice_precio_nacional"] is not None else 9999.0,
         -r["sucursales"],
@@ -540,6 +621,7 @@ def generar_estadisticas(
             "bandera": r["bandera"],
             "razon_social": r["razon_social"],
             "tipo_comercio": r["tipo"],
+            "es_estacion_servicio": "si" if r["es_estacion_servicio"] else "no",
             "sucursales": r["sucursales"],
             "provincias": r["provincias"],
             "productos_totales": r["productos_totales"],
@@ -550,44 +632,43 @@ def generar_estadisticas(
             "fuente": FUENTE_CORTO,
         })
 
-    con.execute("DROP TABLE IF EXISTS _stats_ref")
-    con.execute("DROP TABLE IF EXISTS _stats_prov_map")
-
-    # 5. Top 500 brechas de precios (productos ampliamente comparables y sin outliers extremos)
-    top_brechas_rows = con.execute(f"""
+    # 5. Top 500 brechas robustas P5-P95 (solo supermercados, >= 5 banderas, >= 30 sucursales)
+    top_brechas_rows = con.execute("""
         SELECT
             ean,
             nombre,
-            COALESCE(marca_limpia, marca, '') AS marca,
+            marca,
             categoria,
-            n_cadenas,
+            n_banderas,
             n_sucursales,
             precio_min,
+            precio_p05,
             precio_mediana,
+            precio_p95,
             precio_max,
-            (precio_max - precio_min) AS brecha_ars,
-            ROUND((precio_max - precio_min) / precio_min * 100, 1) AS brecha_pct,
-            ROUND((precio_mediana - precio_min) / precio_mediana * 100, 1) AS ahorro_med_pct,
+            ROUND(precio_p95 - precio_p05, 2) AS brecha_p05_p95_ars,
+            ROUND((precio_p95 - precio_p05) / NULLIF(precio_p05, 0) * 100, 1) AS brecha_p05_p95_pct,
+            ROUND((precio_max - precio_min) / NULLIF(precio_min, 0) * 100, 1) AS brecha_min_max_pct,
+            ROUND((precio_mediana - precio_p05) / NULLIF(precio_mediana, 0) * 100, 1) AS ahorro_med_pct,
             COALESCE(mejor_bandera, '') AS mejor_bandera,
-            COALESCE(mejor_localidad, '') AS mejor_localidad
-        FROM '{prod_sql}'
-        WHERE categoria != 'otros'
-          AND (ean LIKE 'corte-%' OR NOT (ean LIKE '0%' OR ean LIKE '2%'))
-          AND n_cadenas >= 5
-          AND n_sucursales >= 20
-          AND precio_min > 0
+            COALESCE(mejor_localidad, '') AS mejor_localidad,
+            COALESCE(max_bandera, '') AS max_bandera
+        FROM _stats_super_prod
+        WHERE n_banderas >= 5
+          AND n_sucursales >= 30
+          AND precio_p05 > 0
           AND precio_mediana > 0
-          AND precio_max <= precio_mediana * {RATIO_MAXIMO_MEDIANA}
-        ORDER BY brecha_pct DESC, n_sucursales DESC
+        ORDER BY brecha_p05_p95_pct DESC, n_sucursales DESC
         LIMIT 500
     """).fetchall()
 
     top_brechas = []
     top_brechas_csv = []
     for (
-        ean, nombre, marca, cat_slug, n_cad, n_suc,
-        pmin, pmed, pmax, brecha_ars, brecha_pct, ahorro_pct,
-        mejor_bandera, mejor_loc
+        ean, nombre, marca, cat_slug, n_band, n_suc,
+        pmin, p05, pmed, p95, pmax,
+        brecha_ars, brecha_p5_95_pct, brecha_mm_pct, ahorro_pct,
+        mejor_bandera, mejor_loc, max_bandera
     ) in top_brechas_rows:
         cat_nombre = nombres_categoria.get(cat_slug, cat_slug.title())
         tiene_ficha = ean in seleccion_eans
@@ -599,22 +680,25 @@ def generar_estadisticas(
             "marca": marca.strip().title(),
             "categoria_slug": cat_slug,
             "categoria": cat_nombre,
-            "n_cadenas": int(n_cad or 0),
+            "n_banderas": int(n_band or 0),
             "n_sucursales": int(n_suc or 0),
-            "precio_min_ars": round(pmin, 2),
-            "precio_min_fmt": _fmt_ars(pmin),
-            "precio_mediana_ars": round(pmed, 2),
+            "precio_min_ars": float(pmin),
+            "precio_p05_ars": float(p05),
+            "precio_p05_fmt": _fmt_ars(p05),
+            "precio_mediana_ars": float(pmed),
             "precio_mediana_fmt": _fmt_ars(pmed),
-            "precio_max_ars": round(pmax, 2),
-            "precio_max_fmt": _fmt_ars(pmax),
-            "brecha_ars": round(brecha_ars, 2),
-            "brecha_ars_fmt": _fmt_ars(brecha_ars),
-            "brecha_pct": float(brecha_pct),
-            "brecha_pct_fmt": _fmt_pct(brecha_pct),
+            "precio_p95_ars": float(p95),
+            "precio_p95_fmt": _fmt_ars(p95),
+            "precio_max_ars": float(pmax),
+            "brecha_p05_p95_ars": float(brecha_ars),
+            "brecha_p05_p95_pct": float(brecha_p5_95_pct),
+            "brecha_pct_fmt": _fmt_pct(brecha_p5_95_pct),
+            "brecha_min_max_pct": float(brecha_mm_pct),
             "ahorro_vs_mediana_pct": float(ahorro_pct),
             "ahorro_vs_mediana_fmt": _fmt_pct(ahorro_pct),
             "cadena_mas_barata": mejor_bandera.strip(),
             "localidad_mas_barata": mejor_loc.strip().title(),
+            "cadena_mas_cara": max_bandera.strip(),
             "ruta": ruta_ficha,
             "url": url_abs,
         }
@@ -625,16 +709,20 @@ def generar_estadisticas(
             "producto": item["producto"],
             "marca": item["marca"],
             "categoria": cat_nombre,
-            "n_cadenas": item["n_cadenas"],
+            "n_banderas": item["n_banderas"],
             "n_sucursales": item["n_sucursales"],
             "precio_min_ars": item["precio_min_ars"],
+            "precio_p05_ars": item["precio_p05_ars"],
             "precio_mediana_ars": item["precio_mediana_ars"],
+            "precio_p95_ars": item["precio_p95_ars"],
             "precio_max_ars": item["precio_max_ars"],
-            "brecha_ars": item["brecha_ars"],
-            "brecha_min_max_pct": item["brecha_pct"],
-            "ahorro_vs_mediana_pct": item["ahorro_vs_mediana_pct"],
+            "brecha_p05_p95_ars": item["brecha_p05_p95_ars"],
+            "brecha_p05_p95_pct": item["brecha_p05_p95_pct"],
+            "brecha_min_max_pct": item["brecha_min_max_pct"],
+            "ahorro_p05_vs_mediana_pct": item["ahorro_vs_mediana_pct"],
             "cadena_mas_barata": item["cadena_mas_barata"],
             "localidad_mas_barata": item["localidad_mas_barata"],
+            "cadena_mas_cara": item["cadena_mas_cara"],
             "url_menorprecio": url_abs,
             "fuente": FUENTE_CORTO,
         })
@@ -645,69 +733,60 @@ def generar_estadisticas(
         SELECT
             ean,
             nombre,
-            COALESCE(marca_limpia, marca, '') AS marca,
+            marca,
             categoria,
-            n_cadenas,
+            n_banderas,
             n_sucursales,
             precio_min,
+            precio_p05,
             precio_mediana,
+            precio_p95,
             precio_max,
-            ROUND((precio_max - precio_min) / precio_min * 100, 1) AS brecha_pct,
+            ROUND((precio_p95 - precio_p05) / NULLIF(precio_p05, 0) * 100, 1) AS brecha_p05_p95_pct,
             COALESCE(mejor_bandera, '') AS mejor_bandera,
             COALESCE(mejor_localidad, '') AS mejor_localidad
-        FROM '{prod_sql}'
+        FROM _stats_super_prod
         WHERE categoria IN ({cats_sql})
-          AND (ean LIKE 'corte-%' OR NOT (ean LIKE '0%' OR ean LIKE '2%'))
-          AND n_cadenas >= 3
-          AND precio_min > 0
+          AND n_banderas >= 3
+          AND precio_p05 > 0
           AND precio_mediana > 0
-          AND precio_max <= precio_mediana * {RATIO_MAXIMO_MEDIANA}
-        ORDER BY n_sucursales DESC, n_cadenas DESC, precio_min ASC
+        ORDER BY n_sucursales DESC, n_banderas DESC, precio_p05 ASC
         LIMIT 1000
     """).fetchall()
 
     canasta_csv = []
-    canasta_preview = []
     for (
-        ean, nombre, marca, cat_slug, n_cad, n_suc,
-        pmin, pmed, pmax, brecha_pct, mejor_bandera, mejor_loc
+        ean, nombre, marca, cat_slug, n_band, n_suc,
+        pmin, p05, pmed, p95, pmax, brecha_p5_95_pct,
+        mejor_bandera, mejor_loc
     ) in canasta_rows:
         cat_nombre = nombres_categoria.get(cat_slug, cat_slug.title())
         tiene_ficha = ean in seleccion_eans
         ruta_ficha = f"/precios/producto/{ean}/" if tiene_ficha else ""
         url_abs = f"{base_url}{ruta_ficha}" if tiene_ficha else f"{base_url}/precios/{cat_slug}/"
-        row_csv = {
+        canasta_csv.append({
             "fecha_relevamiento": fecha_iso,
             "ean": ean,
             "producto": nombre.strip().title(),
             "marca": marca.strip().title(),
             "categoria": cat_nombre,
-            "n_cadenas": int(n_cad or 0),
+            "n_banderas": int(n_band or 0),
             "n_sucursales": int(n_suc or 0),
-            "precio_min_ars": round(pmin, 2),
-            "precio_mediana_ars": round(pmed, 2),
-            "precio_max_ars": round(pmax, 2),
-            "brecha_min_max_pct": float(brecha_pct),
+            "precio_min_ars": float(pmin),
+            "precio_p05_ars": float(p05),
+            "precio_mediana_ars": float(pmed),
+            "precio_p95_ars": float(p95),
+            "precio_max_ars": float(pmax),
+            "brecha_p05_p95_pct": float(brecha_p5_95_pct),
             "cadena_mas_barata": mejor_bandera.strip(),
             "localidad_mas_barata": mejor_loc.strip().title(),
             "url_menorprecio": url_abs,
             "fuente": FUENTE_CORTO,
-        }
-        canasta_csv.append(row_csv)
-        if len(canasta_preview) < 15:
-            canasta_preview.append({
-                "ean": ean,
-                "producto": row_csv["producto"],
-                "marca": row_csv["marca"],
-                "categoria": cat_nombre,
-                "n_cadenas": row_csv["n_cadenas"],
-                "n_sucursales": row_csv["n_sucursales"],
-                "precio_min_fmt": _fmt_ars(pmin),
-                "precio_mediana_fmt": _fmt_ars(pmed),
-                "precio_max_fmt": _fmt_ars(pmax),
-                "brecha_pct_fmt": _fmt_pct(brecha_pct),
-                "ruta": ruta_ficha,
-            })
+        })
+
+    con.execute("DROP TABLE IF EXISTS _stats_ref")
+    con.execute("DROP TABLE IF EXISTS _stats_prov_map")
+    con.execute("DROP TABLE IF EXISTS _stats_super_prod")
 
     # 7. Armar panorama y escribir archivos públicos descargables
     panorama = {
@@ -750,7 +829,6 @@ def generar_estadisticas(
         f"Nación). Disponible en {base_url}/estadisticas/"
     )
 
-    # Escribir CSVs
     archivos_escritos: list[tuple[str, Path, int]] = []
 
     p_cat = destino / "estadisticas_categorias.csv"
@@ -759,8 +837,8 @@ def generar_estadisticas(
         [
             "fecha_relevamiento", "categoria_slug", "categoria",
             "productos_relevados", "productos_comparables",
-            "precio_min_mediano_ars", "precio_mediana_tipico_ars",
-            "brecha_mediana_pct", "brecha_promedio_pct",
+            "precio_p05_mediano_ars", "precio_mediana_tipico_ars",
+            "brecha_p05_p95_mediana_pct", "brecha_p05_p95_promedio_pct",
             "sucursales_promedio_por_producto", "fuente",
         ],
         por_categoria_csv,
@@ -771,9 +849,9 @@ def generar_estadisticas(
     sz_prov = _escribir_csv(
         p_prov,
         [
-            "fecha_relevamiento", "provincia_iso", "provincia", "sucursales",
-            "localidades", "cadenas", "productos_totales",
-            "productos_comparados_canasta_nacional",
+            "fecha_relevamiento", "provincia_iso", "provincia",
+            "sucursales_supermercados", "localidades", "cadenas",
+            "productos_totales", "productos_comparados_canasta_nacional",
             "indice_precio_vs_mediana_nacional", "diferencia_vs_nacional_pct",
             "pct_ofertas_con_promo", "fuente",
         ],
@@ -786,8 +864,8 @@ def generar_estadisticas(
         p_cad,
         [
             "fecha_relevamiento", "bandera", "razon_social", "tipo_comercio",
-            "sucursales", "provincias", "productos_totales",
-            "productos_comparados_canasta_nacional",
+            "es_estacion_servicio", "sucursales", "provincias",
+            "productos_totales", "productos_comparados_canasta_nacional",
             "indice_precio_vs_mediana_nacional",
             "pct_productos_bajo_mediana_nacional",
             "pct_ofertas_con_promo", "fuente",
@@ -801,10 +879,12 @@ def generar_estadisticas(
         p_brechas,
         [
             "fecha_relevamiento", "ean", "producto", "marca", "categoria",
-            "n_cadenas", "n_sucursales", "precio_min_ars", "precio_mediana_ars",
-            "precio_max_ars", "brecha_ars", "brecha_min_max_pct",
-            "ahorro_vs_mediana_pct", "cadena_mas_barata",
-            "localidad_mas_barata", "url_menorprecio", "fuente",
+            "n_banderas", "n_sucursales", "precio_min_ars", "precio_p05_ars",
+            "precio_mediana_ars", "precio_p95_ars", "precio_max_ars",
+            "brecha_p05_p95_ars", "brecha_p05_p95_pct", "brecha_min_max_pct",
+            "ahorro_p05_vs_mediana_pct", "cadena_mas_barata",
+            "localidad_mas_barata", "cadena_mas_cara",
+            "url_menorprecio", "fuente",
         ],
         top_brechas_csv,
     )
@@ -815,15 +895,15 @@ def generar_estadisticas(
         p_canasta,
         [
             "fecha_relevamiento", "ean", "producto", "marca", "categoria",
-            "n_cadenas", "n_sucursales", "precio_min_ars", "precio_mediana_ars",
-            "precio_max_ars", "brecha_min_max_pct", "cadena_mas_barata",
+            "n_banderas", "n_sucursales", "precio_min_ars", "precio_p05_ars",
+            "precio_mediana_ars", "precio_p95_ars", "precio_max_ars",
+            "brecha_p05_p95_pct", "cadena_mas_barata",
             "localidad_mas_barata", "url_menorprecio", "fuente",
         ],
         canasta_csv,
     )
     archivos_escritos.append(("canasta_productos_mas_relevados.csv", p_canasta, sz_canasta))
 
-    # Escribir resumen.json estructurado
     resumen_payload = {
         "fecha_relevamiento": fecha_iso,
         "fecha_larga": fecha_larga,
@@ -849,10 +929,11 @@ def generar_estadisticas(
         },
         "metodologia": {
             "rango_sanidad_ars": [50, 5000000],
-            "filtro_piso_mediana": 0.5,
-            "filtro_techo_mediana_estadisticas": RATIO_MAXIMO_MEDIANA,
+            "filtro_atipicos_mediana_cadenas": [RATIO_MINIMO_MEDIANA, RATIO_MAXIMO_MEDIANA],
+            "brecha_robusta": "percentil 5 vs percentil 95 en supermercados",
+            "estaciones_servicio_excluidas_rankings": list(ESTACIONES_SERVICIO),
             "indice_relativo_base": 100.0,
-            "canasta_referencia_criterio": "n_cadenas >= 5 y n_sucursales >= 50",
+            "canasta_referencia_criterio": "n_banderas >= 5 y n_sucursales >= 50 en supermercados",
         },
         "panorama": {
             "total_registros_precios": panorama["total_registros"],
@@ -863,9 +944,9 @@ def generar_estadisticas(
             "total_cadenas": panorama["total_cadenas"],
             "total_localidades": panorama["total_localidades"],
             "total_provincias": panorama["total_provincias"],
-            "brecha_mediana_pct": panorama["brecha_mediana_pct"],
-            "brecha_promedio_pct": panorama["brecha_promedio_pct"],
-            "ahorro_mediano_vs_mediana_pct": panorama["ahorro_mediano_pct"],
+            "brecha_p05_p95_mediana_pct": panorama["brecha_mediana_pct"],
+            "brecha_p05_p95_promedio_pct": panorama["brecha_promedio_pct"],
+            "ahorro_p05_vs_mediana_pct": panorama["ahorro_mediano_pct"],
             "pct_registros_con_promo": panorama["pct_registros_con_promo"],
         },
         "por_categoria": [
@@ -890,13 +971,11 @@ def generar_estadisticas(
     p_json.write_bytes(json_bytes)
     archivos_escritos.append(("resumen.json", p_json, len(json_bytes)))
 
-    # Escribir LEEME con licencia y fuentes
     p_leeme = destino / "LEEME_LICENCIA_Y_FUENTES.txt"
     leeme_bytes = _texto_leeme(fecha, fecha_larga, panorama).encode("utf-8")
     p_leeme.write_bytes(leeme_bytes)
     archivos_escritos.append(("LEEME_LICENCIA_Y_FUENTES.txt", p_leeme, len(leeme_bytes)))
 
-    # Empaquetar todo en un único ZIP listo para prensa, ONGs e investigadores
     p_zip = destino / "menorprecio_estadisticas_completo.zip"
     with zipfile.ZipFile(p_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         for nombre_arc, ruta_arc, _ in archivos_escritos:
@@ -911,12 +990,12 @@ def generar_estadisticas(
             "url": "/datos/estadisticas/menorprecio_estadisticas_completo.zip",
             "formato": "ZIP",
             "tamano": _fmt_tamano(sz_zip),
-            "filas": "6 archivos",
+            "filas": "7 archivos",
             "destacado": True,
         },
         {
             "titulo": "Resumen por categoría",
-            "descripcion": "Cantidad de productos, precios típicos y brechas mediana y promedio para los 16 rubros.",
+            "descripcion": "Cantidad de productos, precios típicos y brechas robustas P5–P95 para los 16 rubros.",
             "archivo": "estadisticas_categorias.csv",
             "url": "/datos/estadisticas/estadisticas_categorias.csv",
             "formato": "CSV (Excel)",
@@ -926,7 +1005,7 @@ def generar_estadisticas(
         },
         {
             "titulo": "Índice de precios por provincia",
-            "descripcion": "Cobertura de sucursales/localidades e índice de precios relativo a la mediana nacional (base 100) en las 24 jurisdicciones.",
+            "descripcion": "Cobertura de supermercados e índice de precios relativo a la mediana nacional (base 100) en las 24 jurisdicciones.",
             "archivo": "estadisticas_provincias.csv",
             "url": "/datos/estadisticas/estadisticas_provincias.csv",
             "formato": "CSV (Excel)",
@@ -941,12 +1020,12 @@ def generar_estadisticas(
             "url": "/datos/estadisticas/estadisticas_cadenas.csv",
             "formato": "CSV (Excel)",
             "tamano": _fmt_tamano(sz_cad),
-            "filas": f"{len(por_cadena_csv)} cadenas",
+            "filas": f"{len(por_cadena_csv)} banderas",
             "destacado": False,
         },
         {
             "titulo": "Top 500 brechas de precios",
-            "descripcion": "Productos presentes en al menos 5 cadenas y 20 sucursales ordenados de mayor a menor dispersión porcentual.",
+            "descripcion": "Productos de supermercados (≥ 5 banderas y ≥ 30 sucursales) ordenados por brecha robusta P5–P95, sin estaciones de servicio ni atípicos.",
             "archivo": "top_brechas_precios.csv",
             "url": "/datos/estadisticas/top_brechas_precios.csv",
             "formato": "CSV (Excel)",
@@ -956,7 +1035,7 @@ def generar_estadisticas(
         },
         {
             "titulo": "Canasta de los 1.000 productos más relevados",
-            "descripcion": "Los 1.000 productos de consumo masivo con mayor cobertura nacional (mínimo, mediana, máximo y brecha) para seguimiento periódico.",
+            "descripcion": "Los 1.000 productos de consumo masivo con mayor cobertura nacional (P5, mediana, P95, mínimo y máximo) para seguimiento periódico.",
             "archivo": "canasta_productos_mas_relevados.csv",
             "url": "/datos/estadisticas/canasta_productos_mas_relevados.csv",
             "formato": "CSV (Excel)",
@@ -976,7 +1055,6 @@ def generar_estadisticas(
         },
     ]
 
-    # Schema.org Dataset JSON-LD para Google Dataset Search
     dataset_jsonld = json.dumps({
         "@context": "https://schema.org",
         "@type": "Dataset",
@@ -993,15 +1071,8 @@ def generar_estadisticas(
         "inLanguage": "es-AR",
         "dateModified": fecha_iso,
         "temporalCoverage": fecha_iso,
-        "spatialCoverage": {
-            "@type": "Place",
-            "name": "Argentina",
-        },
-        "creator": {
-            "@type": "Organization",
-            "name": "Menor Precio",
-            "url": base_url,
-        },
+        "spatialCoverage": {"@type": "Place", "name": "Argentina"},
+        "creator": {"@type": "Organization", "name": "Menor Precio", "url": base_url},
         "isBasedOn": {
             "@type": "Dataset",
             "name": "SEPA — Precios Claros (Secretaría de Comercio de la Nación)",
@@ -1009,46 +1080,28 @@ def generar_estadisticas(
             "license": SEPA_LICENCIA_URL,
         },
         "distribution": [
-            {
-                "@type": "DataDownload",
-                "encodingFormat": "application/zip",
-                "contentUrl": f"{base_url}/datos/estadisticas/menorprecio_estadisticas_completo.zip",
-            },
-            {
-                "@type": "DataDownload",
-                "encodingFormat": "text/csv",
-                "contentUrl": f"{base_url}/datos/estadisticas/estadisticas_categorias.csv",
-            },
-            {
-                "@type": "DataDownload",
-                "encodingFormat": "text/csv",
-                "contentUrl": f"{base_url}/datos/estadisticas/estadisticas_provincias.csv",
-            },
-            {
-                "@type": "DataDownload",
-                "encodingFormat": "text/csv",
-                "contentUrl": f"{base_url}/datos/estadisticas/estadisticas_cadenas.csv",
-            },
-            {
-                "@type": "DataDownload",
-                "encodingFormat": "text/csv",
-                "contentUrl": f"{base_url}/datos/estadisticas/top_brechas_precios.csv",
-            },
-            {
-                "@type": "DataDownload",
-                "encodingFormat": "text/csv",
-                "contentUrl": f"{base_url}/datos/estadisticas/canasta_productos_mas_relevados.csv",
-            },
-            {
-                "@type": "DataDownload",
-                "encodingFormat": "application/json",
-                "contentUrl": f"{base_url}/datos/estadisticas/resumen.json",
-            },
+            {"@type": "DataDownload", "encodingFormat": "application/zip",
+             "contentUrl": f"{base_url}/datos/estadisticas/menorprecio_estadisticas_completo.zip"},
+            {"@type": "DataDownload", "encodingFormat": "text/csv",
+             "contentUrl": f"{base_url}/datos/estadisticas/estadisticas_categorias.csv"},
+            {"@type": "DataDownload", "encodingFormat": "text/csv",
+             "contentUrl": f"{base_url}/datos/estadisticas/estadisticas_provincias.csv"},
+            {"@type": "DataDownload", "encodingFormat": "text/csv",
+             "contentUrl": f"{base_url}/datos/estadisticas/estadisticas_cadenas.csv"},
+            {"@type": "DataDownload", "encodingFormat": "text/csv",
+             "contentUrl": f"{base_url}/datos/estadisticas/top_brechas_precios.csv"},
+            {"@type": "DataDownload", "encodingFormat": "text/csv",
+             "contentUrl": f"{base_url}/datos/estadisticas/canasta_productos_mas_relevados.csv"},
+            {"@type": "DataDownload", "encodingFormat": "application/json",
+             "contentUrl": f"{base_url}/datos/estadisticas/resumen.json"},
         ],
     }, ensure_ascii=False)
 
-    # Cadenas con muestra representativa (>= 200 productos comparables) para la tabla visible
-    cadenas_visibles = [c for c in por_cadena if c["productos_comparados"] >= 200]
+    # En la tabla visible mostramos supermercados/autoservicios con >= 200 productos comparables
+    cadenas_visibles = [
+        c for c in por_cadena
+        if not c["es_estacion_servicio"] and c["productos_comparados"] >= 200
+    ]
 
     return {
         "panorama": panorama,
@@ -1058,7 +1111,6 @@ def generar_estadisticas(
         "por_cadena": cadenas_visibles,
         "total_cadenas_csv": len(por_cadena),
         "top_brechas": top_brechas[:25],
-        "canasta_preview": canasta_preview,
         "cita_prensa": cita_prensa,
         "cita_academica": cita_academica,
         "licencia_url": LICENCIA_URL,

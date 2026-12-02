@@ -30,8 +30,18 @@ PRODUCTOS_PARQUET = DATA / "productos.parquet"
 # Límites de sanidad: filas fuera de rango se descartan en la normalización.
 PRECIO_MINIMO = 50.0
 PRECIO_MAXIMO = 5_000_000.0
-# Precios desactualizados o errores: descarta precios < 50% de la mediana si hay >= 3 cadenas.
+# Precios desactualizados o errores (ej. bulto/caja vs. unidad): descarta
+# precios < 50% o > 250% de la mediana entre cadenas si hay >= 3 cadenas.
 RATIO_MINIMO_MEDIANA = 0.5
+RATIO_MAXIMO_MEDIANA = 2.5
+
+# Tiendas de estaciones de servicio presentes en el SEPA: se excluyen de los
+# rankings estadísticos de supermercados para evitar distorsiones por formato.
+ESTACIONES_SERVICIO = (
+    "Axion Energy",
+    "DEHEZA S.A.I.C.F. e I.",
+    "ESTACION LIMA S.A.",
+)
 
 # Cuántas fichas de producto se publican en el MVP.
 FICHAS_MVP = 6000
