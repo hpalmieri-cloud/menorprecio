@@ -22,6 +22,7 @@ from config import (
     SITE,
 )
 from estadisticas import generar_estadisticas
+from ofertas import generar_ofertas
 from ubicaciones import (
     PROVINCIAS,
     clave_localidad,
@@ -924,6 +925,27 @@ def main() -> None:
         ),
     ), encoding="utf-8")
 
+    # --- ofertas y folletos ---
+    ofertas_ctx = generar_ofertas(
+        con=con,
+        seleccion_eans=set(eans),
+        nombres_categoria=NOMBRES_CATEGORIA,
+        fecha=fecha,
+    )
+    ofertas_dir = DIST / "ofertas"
+    ofertas_dir.mkdir(parents=True, exist_ok=True)
+    (ofertas_dir / "index.html").write_text(env.get_template("ofertas.html").render(
+        **ctx_base,
+        **ofertas_ctx,
+        ruta="/ofertas/",
+        titulo="Ofertas y folletos de supermercados hoy — Menor Precio",
+        descripcion=(
+            f"Promociones vigentes informadas al SEPA ({ofertas_ctx['ofertas_resumen']['total_productos_promo_fmt']} "
+            f"productos con descuento) y acceso directo a los folletos oficiales de supermercados de Argentina. "
+            f"Relevamiento del {fecha_larga(fecha)}."
+        ),
+    ), encoding="utf-8")
+
     # --- assets y páginas fijas ---
     shutil.copytree(SITE / "static", DIST / "assets")
 
@@ -945,7 +967,7 @@ def main() -> None:
         encoding="utf-8",
     )
 
-    urls = ["/", "/precios/", "/estadisticas/", "/precios/zona/", "/precios/como-funciona/",
+    urls = ["/", "/precios/", "/ofertas/", "/estadisticas/", "/precios/zona/", "/precios/como-funciona/",
             "/privacidad", "/contacto"]
     urls += [f"/precios/{c['slug']}/" for c in categorias_ctx]
     urls += [f"/precios/zona/{p['slug']}/" for p in prov_ctx]

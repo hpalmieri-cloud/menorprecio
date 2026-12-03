@@ -1,0 +1,225 @@
+{% extends "base.html" %}
+
+{% block head %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Inicio",
+      "item": "https://menorprecio.com.ar/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Ofertas y folletos",
+      "item": "https://menorprecio.com.ar/ofertas/"
+    }
+  ]
+}
+</script>
+{% endblock %}
+
+{% block contenido %}
+<nav class="migas contenedor" aria-label="Ruta">
+  <a href="/">Inicio</a> › Ofertas y folletos
+</nav>
+
+<article class="contenedor ficha">
+  <header class="ficha-cabecera stats-cabecera">
+    <div class="stats-cabecera-texto">
+      <h1>Ofertas y folletos de supermercados</h1>
+      <p class="ficha-meta">
+        Relevamiento del <strong>{{ fecha_larga }}</strong> ·
+        {{ ofertas_resumen.total_productos_promo_fmt }} productos con promoción informada al SEPA y acceso directo a los folletos oficiales.
+      </p>
+    </div>
+    <div class="stats-acciones">
+      <a class="btn-primario btn-verde" href="#ofertas-hoy">Ver promos de hoy ↓</a>
+      <a class="btn-secundario" href="#folletos">Folletos oficiales ↓</a>
+    </div>
+  </header>
+
+  <section class="panel-precios" aria-label="Resumen de ofertas del día">
+    <div class="dato">
+      <span class="etiqueta">Productos en promo</span>
+      <strong class="cifra destacada">{{ ofertas_resumen.total_productos_promo_fmt }}</strong>
+      <span class="pct">{{ ofertas_resumen.total_registros_promo_fmt }} ofertas por sucursal hoy</span>
+    </div>
+    <div class="dato">
+      <span class="etiqueta">Descuento típico</span>
+      <strong class="cifra">{{ ofertas_resumen.descuento_mediano_fmt }}</strong>
+      <span class="pct">mediana entre las ofertas destacadas</span>
+    </div>
+    <div class="dato">
+      <span class="etiqueta">Cadenas con promos SEPA</span>
+      <strong class="cifra">{{ ofertas_resumen.total_banderas_promo }}</strong>
+      <span class="pct">banderas informando descuentos hoy</span>
+    </div>
+    <div class="dato">
+      <span class="etiqueta">Folletos oficiales</span>
+      <strong class="cifra">{{ ofertas_resumen.total_folletos }}</strong>
+      <span class="pct">accesos directos a catálogos vigentes</span>
+    </div>
+  </section>
+
+  <section class="bloque" id="folletos">
+    <h2>Folletos y catálogos oficiales</h2>
+    <p class="nota-campo">
+      Acceso directo a las revistas de ofertas y secciones de promociones de cada cadena.
+      Las marcas que informan promociones al SEPA muestran además la cantidad de productos en oferta detectados hoy.
+    </p>
+    <div class="grilla-folletos">
+      {% for f in folletos %}
+      <article class="tarjeta-folleto" style="--color-cadena: {{ f.color }};">
+        <div class="folleto-top">
+          <span class="folleto-cobertura">{{ f.cobertura }}</span>
+          {% if f.n_promos %}
+          <span class="folleto-badge">{{ f.n_promos_fmt }} promos SEPA</span>
+          {% else %}
+          <span class="folleto-badge folleto-badge-neutro">Catálogo web</span>
+          {% endif %}
+        </div>
+        <h3>{{ f.nombre }}</h3>
+        <p>{{ f.subtitulo }}</p>
+        <a class="folleto-link" href="{{ f.url }}" target="_blank" rel="noopener noreferrer nofollow">
+          <span>{{ f.etiqueta_btn }}</span>
+          <span aria-hidden="true">↗</span>
+        </a>
+      </article>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="bloque" id="ofertas-hoy">
+    <div class="bloque-cabecera">
+      <h2>Mejores ofertas informadas hoy al SEPA</h2>
+      <span class="ofertas-contador" id="ofertas-contador">{{ ofertas|length }} ofertas destacadas</span>
+    </div>
+    <p class="nota-campo">
+      Selección balanceada por cadena con descuentos entre 10% y 65% sobre el precio de lista.
+      Verificá siempre la leyenda: algunas promociones aplican llevando 2 o más unidades (ej. 2do al 50% o 3×2) o con programa de fidelidad.
+    </p>
+
+    <div class="ofertas-filtros" role="region" aria-label="Filtrar ofertas">
+      <input id="of-q" type="search" placeholder="Filtrar producto (ej.: cerveza, yogur, detergente…)" autocomplete="off">
+      <select id="of-cadena" aria-label="Filtrar por cadena">
+        <option value="">Todas las cadenas</option>
+        {% for c in filtro_cadenas %}
+        <option value="{{ c }}">{{ c }}</option>
+        {% endfor %}
+      </select>
+      <select id="of-cat" aria-label="Filtrar por categoría">
+        <option value="">Todas las categorías</option>
+        {% for slug, nom in filtro_categorias %}
+        <option value="{{ slug }}">{{ nom }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="tabla-scroll">
+      <table class="tabla tabla-ofertas" id="tabla-ofertas">
+        <thead>
+          <tr>
+            <th class="col-prod">Producto y condición</th>
+            <th class="col-cad">Cadena</th>
+            <th class="col-cat">Categoría</th>
+            <th class="num col-lista">Lista</th>
+            <th class="num col-promo">Promo</th>
+            <th class="num col-desc">Ahorro</th>
+          </tr>
+        </thead>
+        <tbody id="ofertas-tbody">
+          {% for o in ofertas %}
+          <tr data-cadena="{{ o.cadena }}" data-cat="{{ o.categoria_slug }}" data-texto="{{ (o.nombre ~ ' ' ~ o.cadena ~ ' ' ~ o.categoria_nombre ~ ' ' ~ o.leyenda) | lower }}">
+            <td class="col-prod">
+              {% if o.ruta %}
+              <a class="oferta-nombre" href="{{ o.ruta }}">{{ o.nombre }}</a>
+              {% else %}
+              <span class="oferta-nombre">{{ o.nombre }}</span>
+              {% endif %}
+              {% if o.leyenda %}<span class="oferta-leyenda">{{ o.leyenda }}</span>{% endif %}
+              <span class="sub-movil">{{ o.cadena }} · Lista <del>{{ o.precio_lista_fmt }}</del></span>
+            </td>
+            <td class="col-cad">
+              <strong>{{ o.cadena }}</strong>
+              <span class="sub-tipo">{{ o.n_sucursales }} suc.</span>
+            </td>
+            <td class="col-cat">{{ o.categoria_nombre }}</td>
+            <td class="num col-lista"><del class="precio-tachado">{{ o.precio_lista_fmt }}</del></td>
+            <td class="num col-promo"><strong class="precio-lista">{{ o.precio_promo_fmt }}</strong></td>
+            <td class="num col-desc"><span class="badge-ahorro">−{{ o.descuento_pct }}%</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="nota-campo" id="ofertas-vacio" hidden>No hay ofertas que coincidan con ese filtro.</p>
+  </section>
+
+  <section class="bloque texto">
+    <h2>Sobre estas ofertas</h2>
+    <p>
+      Las promociones listadas provienen directamente de los campos promocionales del relevamiento oficial
+      <strong>SEPA — Precios Claros</strong> del {{ fecha_larga }}. Algunas cadenas (como Jumbo, Disco, Vea o ChangoMâs)
+      no siempre informan sus promociones en el campo de ofertas del SEPA aunque sí publican descuentos semanales en
+      sus folletos oficiales: por eso reunimos ambos recursos en esta página.
+    </p>
+  </section>
+</article>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  "use strict";
+  var q = document.getElementById("of-q");
+  var selCad = document.getElementById("of-cadena");
+  var selCat = document.getElementById("of-cat");
+  var tbody = document.getElementById("ofertas-tbody");
+  var contador = document.getElementById("ofertas-contador");
+  var vacio = document.getElementById("ofertas-vacio");
+  if (!tbody) return;
+
+  var filas = Array.prototype.slice.call(tbody.querySelectorAll("tr"));
+  var norm = function (s) {
+    return (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  };
+  var textos = filas.map(function (tr) { return norm(tr.dataset.texto); });
+
+  function filtrar() {
+    var tokens = norm(q.value).split(/\s+/).filter(Boolean);
+    var cad = selCad.value;
+    var cat = selCat.value;
+    var visibles = 0;
+
+    for (var i = 0; i < filas.length; i++) {
+      var tr = filas[i];
+      var ok = true;
+      if (cad && tr.dataset.cadena !== cad) ok = false;
+      if (ok && cat && tr.dataset.cat !== cat) ok = false;
+      if (ok && tokens.length) {
+        var t = textos[i];
+        for (var j = 0; j < tokens.length; j++) {
+          if (t.indexOf(tokens[j]) === -1) { ok = false; break; }
+        }
+      }
+      tr.hidden = !ok;
+      if (ok) visibles++;
+    }
+
+    if (contador) {
+      contador.textContent = visibles + (visibles === 1 ? " oferta" : " ofertas");
+    }
+    if (vacio) vacio.hidden = visibles > 0;
+  }
+
+  q.addEventListener("input", filtrar);
+  selCad.addEventListener("change", filtrar);
+  selCat.addEventListener("change", filtrar);
+})();
+</script>
+{% endblock %}
