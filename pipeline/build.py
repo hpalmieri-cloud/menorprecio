@@ -237,7 +237,7 @@ def cargar(con: duckdb.DuckDBPyConnection):
                 seleccion.append(p)
 
     # 2. Completar hasta FICHAS_MVP de manera equitativa por categoría
-    cuota_max = 800
+    cuota_max = 1500
     restantes = [p for p in validos if p["ean"] not in seleccion_set]
     restantes.sort(key=lambda p: (-(p["n_sucursales"] or 0), p["precio_min"] or 0))
 
@@ -769,11 +769,13 @@ def main() -> None:
     prod_dir = DIST / "precios" / "producto"
     prod_dir.mkdir(parents=True, exist_ok=True)
     por_ean = {p["ean"]: p for p in productos}
+    eans_escritos: list[str] = []
 
     for p in seleccion:
         ops = ofertas.get(p["ean"], [])
         if not ops:
             continue
+        eans_escritos.append(p["ean"])
 
         # Las 20 sucursales más baratas ya vienen seleccionadas por DuckDB
         mostrar = ops
@@ -1014,7 +1016,8 @@ def main() -> None:
     shutil.copytree(SITE / "static", DIST / "assets")
 
     (DIST / "robots.txt").write_text(
-        f"User-agent: *\nAllow: /\nSitemap: {BASE_URL}/sitemap.xml\n", encoding="utf-8"
+        f"User-agent: *\nAllow: /\nDisallow: /cdn-cgi/\nSitemap: {BASE_URL}/sitemap.xml\n",
+        encoding="utf-8",
     )
 
     if ADSENSE_CLIENT:
@@ -1035,7 +1038,7 @@ def main() -> None:
             "/privacidad", "/contacto"]
     urls += [f"/precios/{c['slug']}/" for c in categorias_ctx]
     urls += [f"/precios/zona/{p['slug']}/" for p in prov_ctx]
-    urls += [f"/precios/producto/{e}/" for e in eans]
+    urls += [f"/precios/producto/{e}/" for e in eans_escritos]
     sitemap = ['<?xml version="1.0" encoding="UTF-8"?>',
                '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
     for u in urls:

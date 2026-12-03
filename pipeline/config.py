@@ -43,8 +43,8 @@ ESTACIONES_SERVICIO = (
     "ESTACION LIMA S.A.",
 )
 
-# Cuántas fichas de producto se publican en el MVP.
-FICHAS_MVP = 6000
+# Cuántas fichas de producto se publican (tope seguro bajo el límite de 20.000 archivos de Cloudflare Pages).
+FICHAS_MVP = 7500
 
 # ID de editor de AdSense ("ca-pub-..."). Vacío = sin anuncios ni ads.txt.
 ADSENSE_CLIENT = "ca-pub-1989926070258685"
