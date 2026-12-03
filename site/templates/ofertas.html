@@ -127,8 +127,15 @@
       Verificá siempre la leyenda: algunas promociones aplican llevando 2 o más unidades (ej. 2do al 50% o 3×2) o con programa de fidelidad.
     </p>
 
+    <div class="ofertas-chips" id="ofertas-chips" role="group" aria-label="Filtrar rápido por categoría">
+      <button type="button" class="of-chip activo" data-cat-chip="">Todas</button>
+      {% for slug, nom in filtro_categorias %}
+      <button type="button" class="of-chip{% if slug == 'carne_fresca' %} of-chip-destacado{% endif %}" data-cat-chip="{{ slug }}">{{ nom }}</button>
+      {% endfor %}
+    </div>
+
     <div class="ofertas-filtros" role="region" aria-label="Filtrar ofertas">
-      <input id="of-q" type="search" placeholder="Filtrar producto (ej.: cerveza, yogur, detergente…)" autocomplete="off">
+      <input id="of-q" type="search" placeholder="Filtrar producto (ej.: carne, asado, cerveza, yogur…)" autocomplete="off">
       <select id="of-cadena" aria-label="Filtrar por cadena">
         <option value="">Todas las cadenas</option>
         {% for c in filtro_cadenas %}
@@ -141,7 +148,13 @@
         <option value="{{ slug }}">{{ nom }}</option>
         {% endfor %}
       </select>
+      <select id="of-orden" aria-label="Ordenar ofertas">
+        <option value="ahorro">Ordenar: Mayor ahorro</option>
+        <option value="precio">Ordenar: Menor precio</option>
+      </select>
     </div>
+
+    <p class="ofertas-ocultos" id="ofertas-ocultos" hidden></p>
 
     <div class="tabla-scroll">
       <table class="tabla tabla-ofertas" id="tabla-ofertas">
@@ -157,7 +170,12 @@
         </thead>
         <tbody id="ofertas-tbody">
           {% for o in ofertas %}
-          <tr data-cadena="{{ o.cadena }}" data-cat="{{ o.categoria_slug }}" data-texto="{{ (o.nombre ~ ' ' ~ o.cadena ~ ' ' ~ o.categoria_nombre ~ ' ' ~ o.leyenda) | lower }}">
+          <tr data-cadena="{{ o.cadena }}"
+              data-cat="{{ o.categoria_slug }}"
+              data-nombre="{{ o.nombre | lower }}"
+              data-cat-nom="{{ o.categoria_nombre | lower }}"
+              data-precio="{{ o.precio_promo }}"
+              data-desc="{{ o.descuento_pct }}">
             <td class="col-prod">
               {% if o.ruta %}
               <a class="oferta-nombre" href="{{ o.ruta }}">{{ o.nombre }}</a>
@@ -202,47 +220,205 @@
   var q = document.getElementById("of-q");
   var selCad = document.getElementById("of-cadena");
   var selCat = document.getElementById("of-cat");
+  var selOrden = document.getElementById("of-orden");
+  var chipsWrap = document.getElementById("ofertas-chips");
   var tbody = document.getElementById("ofertas-tbody");
   var contador = document.getElementById("ofertas-contador");
   var vacio = document.getElementById("ofertas-vacio");
+  var avisoOcultos = document.getElementById("ofertas-ocultos");
   if (!tbody) return;
 
-  var filas = Array.prototype.slice.call(tbody.querySelectorAll("tr"));
   var norm = function (s) {
     return (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
   };
-  var textos = filas.map(function (tr) { return norm(tr.dataset.texto); });
 
-  function filtrar() {
-    var tokens = norm(q.value).split(/\s+/).filter(Boolean);
-    var cad = selCad.value;
-    var cat = selCat.value;
-    var visibles = 0;
+  var SINONIMOS = {
+    carne: ["carne", "vacuno", "novillo"],
+    carnes: ["carne", "vacuno", "novillo"],
+    bifes: ["bife"],
+    molida: ["picada", "molida"],
+    asados: ["asado"],
+    pechuga: ["pechuga", "suprema"],
+    pechugas: ["pechuga", "suprema"],
+    suprema: ["suprema", "pechuga"],
+    supremas: ["suprema", "pechuga"],
+    televisor: ["tv", "smart tv", "led tv", "televisor"],
+    tele: ["tv", "smart tv", "led tv"],
+    cervezas: ["cerveza"],
+    vinos: ["vino"],
+    leches: ["leche"],
+    quesos: ["queso"],
+    yogures: ["yogur", "yog."],
+  };
 
-    for (var i = 0; i < filas.length; i++) {
-      var tr = filas[i];
-      var ok = true;
-      if (cad && tr.dataset.cadena !== cad) ok = false;
-      if (ok && cat && tr.dataset.cat !== cat) ok = false;
-      if (ok && tokens.length) {
-        var t = textos[i];
-        for (var j = 0; j < tokens.length; j++) {
-          if (t.indexOf(tokens[j]) === -1) { ok = false; break; }
-        }
-      }
-      tr.hidden = !ok;
-      if (ok) visibles++;
-    }
+  var TERMINOS_CARNE = new Set([
+    "carne", "carnes", "asado", "bife", "bifes", "vacio", "nalga", "cuadril",
+    "peceto", "paleta", "matambre", "cuadrada", "lomo", "roast", "osobuco",
+    "picada", "molida", "pollo", "pechuga", "suprema", "muslo", "pata",
+    "cerdo", "bondiola", "pechito", "carre", "solomillo", "costillita", "entraña", "entrana"
+  ]);
 
-    if (contador) {
-      contador.textContent = visibles + (visibles === 1 ? " oferta" : " ofertas");
-    }
-    if (vacio) vacio.hidden = visibles > 0;
+  var CATS_NO_ALIMENTO = new Set(["mascotas", "bazar", "textil", "limpieza", "higiene", "construccion"]);
+  var RE_ACCESORIO_DERIVADO = /\b(sabor|sab\.|para carne|p\/carne|para pollo|p\/pollo|para perro|p\/perro|para gato|p\/gato|caldo|aderezo|saborizador|sazonador|cuchillo|tabla|bandeja|funda|bolsa|papel|repuesto|snack|snacks|tasty bites|dentastix|whiskas|pedigree)\b/;
+
+  var items = Array.prototype.slice.call(tbody.querySelectorAll("tr")).map(function (tr, idx) {
+    return {
+      tr: tr,
+      idx: idx,
+      cadena: tr.dataset.cadena || "",
+      cat: tr.dataset.cat || "",
+      nom: norm(tr.dataset.nombre),
+      catNom: norm(tr.dataset.catNom),
+      precio: Number(tr.dataset.precio) || 0,
+      desc: Number(tr.dataset.desc) || 0,
+    };
+  });
+
+  var mostrarSecundarios = false;
+
+  function sincronizarChips(cat) {
+    if (!chipsWrap) return;
+    chipsWrap.querySelectorAll(".of-chip").forEach(function (btn) {
+      btn.classList.toggle("activo", btn.dataset.catChip === cat);
+    });
   }
 
-  q.addEventListener("input", filtrar);
+  function clasificarRelevancia(it, tokens, grupos, buscaCarne) {
+    var hayNom = it.nom;
+    var hayCat = it.nom + " " + it.catNom;
+
+    var coincide = grupos.every(function (gr) {
+      return gr.some(function (syn) { return hayCat.indexOf(syn) !== -1; });
+    });
+    if (!coincide) return -1;
+
+    var esAccesorioODerivado = RE_ACCESORIO_DERIVADO.test(hayNom);
+    if (buscaCarne) {
+      if (it.cat === "carne_fresca") return 0;
+      if (it.cat === "carnes" && !esAccesorioODerivado) return 1;
+      if (CATS_NO_ALIMENTO.has(it.cat) || esAccesorioODerivado) return 2;
+      return 1;
+    }
+
+    var primerGrupo = grupos[0];
+    var esPrefijo = primerGrupo.some(function (syn) {
+      return hayNom.indexOf(syn) === 0;
+    });
+    var enNombre = grupos.every(function (gr) {
+      return gr.some(function (syn) { return hayNom.indexOf(syn) !== -1; });
+    });
+
+    if (esPrefijo && !esAccesorioODerivado) return 0;
+    if (enNombre && !esAccesorioODerivado) return 1;
+    return 2;
+  }
+
+  function filtrar() {
+    var rawQ = norm(q.value);
+    var tokens = rawQ.split(/\s+/).filter(Boolean);
+    var cad = selCad.value;
+    var cat = selCat.value;
+    var orden = selOrden ? selOrden.value : "ahorro";
+
+    var grupos = tokens.map(function (t) {
+      return (SINONIMOS[t] || [t]).map(norm);
+    });
+    var buscaCarne = tokens.length > 0 && tokens.some(function (t) { return TERMINOS_CARNE.has(t); });
+
+    var matched = [];
+    var ocultosSecundarios = 0;
+
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      if (cad && it.cadena !== cad) continue;
+      if (cat && it.cat !== cat) continue;
+
+      if (!tokens.length) {
+        matched.push({ it: it, tier: 0 });
+      } else {
+        var tier = clasificarRelevancia(it, tokens, grupos, buscaCarne);
+        if (tier >= 0) matched.push({ it: it, tier: tier });
+      }
+    }
+
+    var tienePrimarios = matched.some(function (m) { return m.tier <= 1; });
+    var finales = matched;
+    if (tokens.length && !cat && tienePrimarios && !mostrarSecundarios) {
+      finales = matched.filter(function (m) {
+        if (m.tier >= 2) { ocultosSecundarios++; return false; }
+        return true;
+      });
+    }
+
+    finales.sort(function (a, b) {
+      if (a.tier !== b.tier) return a.tier - b.tier;
+      if (orden === "precio") {
+        return (a.it.precio - b.it.precio) || (b.it.desc - a.it.desc);
+      }
+      return (b.it.desc - a.it.desc) || (a.it.precio - b.it.precio);
+    });
+
+    var visiblesSet = new Set(finales.map(function (m) { return m.it; }));
+    var frag = document.createDocumentFragment();
+    for (var j = 0; j < finales.length; j++) {
+      finales[j].it.tr.hidden = false;
+      frag.appendChild(finales[j].it.tr);
+    }
+    for (var k = 0; k < items.length; k++) {
+      if (!visiblesSet.has(items[k])) {
+        items[k].tr.hidden = true;
+        frag.appendChild(items[k].tr);
+      }
+    }
+    tbody.appendChild(frag);
+
+    if (contador) {
+      contador.textContent = finales.length + (finales.length === 1 ? " oferta" : " ofertas");
+    }
+    if (vacio) vacio.hidden = finales.length > 0;
+
+    if (avisoOcultos) {
+      if (ocultosSecundarios > 0) {
+        avisoOcultos.innerHTML =
+          "Mostrando primero los resultados más relevantes (se ocultaron " +
+          ocultosSecundarios + " de otros rubros/accesorios). " +
+          '<button type="button" class="of-link-btn" id="of-ver-todos">Mostrar todos</button>';
+        avisoOcultos.hidden = false;
+        var b = document.getElementById("of-ver-todos");
+        if (b) {
+          b.addEventListener("click", function () {
+            mostrarSecundarios = true;
+            filtrar();
+          });
+        }
+      } else {
+        avisoOcultos.hidden = true;
+        avisoOcultos.innerHTML = "";
+      }
+    }
+  }
+
+  q.addEventListener("input", function () {
+    mostrarSecundarios = false;
+    filtrar();
+  });
   selCad.addEventListener("change", filtrar);
-  selCat.addEventListener("change", filtrar);
+  selCat.addEventListener("change", function () {
+    mostrarSecundarios = false;
+    sincronizarChips(selCat.value);
+    filtrar();
+  });
+  if (selOrden) selOrden.addEventListener("change", filtrar);
+  if (chipsWrap) {
+    chipsWrap.addEventListener("click", function (e) {
+      var btn = e.target.closest(".of-chip");
+      if (!btn) return;
+      mostrarSecundarios = false;
+      selCat.value = btn.dataset.catChip || "";
+      sincronizarChips(selCat.value);
+      filtrar();
+    });
+  }
 })();
 </script>
 {% endblock %}

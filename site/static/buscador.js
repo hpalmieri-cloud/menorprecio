@@ -149,10 +149,19 @@
     carniceria: ["carne fresca"],
   };
 
+  const RE_ACCESORIO_DERIVADO = /\b(sabor|sab\.|para carne|p\/carne|para pollo|p\/pollo|caldo|aderezo|saborizador|sazonador|cuchillo|tabla|bandeja|funda|bolsa|papel|repuesto|snack|snacks|tasty bites|dentastix|whiskas|pedigree)\b/;
+  const CATS_SECUNDARIAS = new Set(["mascotas", "bazar", "textil", "limpieza", "higiene", "construccion"]);
+  const TERMINOS_SECUNDARIOS = new Set([
+    "perro", "perros", "gato", "gatos", "mascota", "mascotas", "whiskas", "pedigree",
+    "cuchillo", "cuchillos", "tabla", "bandeja", "bolsa", "bolsas", "funda", "papel",
+    "caldo", "caldos", "aderezo", "saborizador", "sazonador", "condimento", "repuesto",
+    "jabon", "detergente", "lavandina", "shampoo", "desodorante", "crema", "tupper", "olla", "sarten"
+  ]);
+
   function procesarHits(seleccion, mapa) {
     const hits = [];
     let fuera = 0;
-    for (const { item } of seleccion) {
+    for (const { item, tier = 0 } of seleccion) {
       if (mapa) {
         const enZona = mapa.get(item[0]);
         if (!enZona) {
@@ -161,6 +170,7 @@
         }
         hits.push({
           item,
+          tier,
           precio: enZona[0],
           cadena: enZona[1],
           direccion: enZona[2],
@@ -169,6 +179,7 @@
       } else {
         hits.push({
           item,
+          tier,
           precio: item[3],
           cadena: item[6] || "",
           direccion: "",
@@ -176,14 +187,20 @@
         });
       }
     }
-    hits.sort((a, b) =>
+    // Si hay coincidencias directas (tier 0 o 1), excluimos accesorios/mascotas/condimentos (tier 2)
+    // para que productos mucho más baratos de otro rubro no desplacen lo que busca el usuario.
+    const tienePrimarios = hits.some((h) => h.tier <= 1);
+    const filtrados = tienePrimarios ? hits.filter((h) => h.tier <= 1) : hits;
+
+    filtrados.sort((a, b) =>
+      (a.tier - b.tier) ||
       (a.precio || Infinity) - (b.precio || Infinity) ||
       a.item[1].localeCompare(b.item[1], "es")
     );
     const empresas = Array.from(
-      new Set(hits.map((h) => h.cadena).filter(Boolean))
+      new Set(filtrados.map((h) => h.cadena).filter(Boolean))
     ).sort((a, b) => a.localeCompare(b, "es"));
-    return { hits: hits.slice(0, MAX), empresas, fuera };
+    return { hits: filtrados.slice(0, MAX), empresas, fuera };
   }
 
   function filtrar(indices, q, mapa) {
@@ -198,7 +215,7 @@
         const eanItem = item[0];
         const eanSinCero = eanItem.replace(/^0+/, "");
         if (eanItem === rawQ || eanSinCero === qSinCero || eanItem.includes(rawQ)) {
-          candidatosNum.push({ item, esPrefijo: true });
+          candidatosNum.push({ item, esPrefijo: true, tier: 0 });
         }
       }
       if (candidatosNum.length > 0) {
@@ -216,13 +233,15 @@
     });
 
     const primerGrupo = tokensGrupos[0];
+    const buscaSecundario = tokens.some((t) => TERMINOS_SECUNDARIOS.has(t));
 
-    // 1. Encontrar todos los productos que contienen las palabras buscadas
+    // 1. Encontrar todos los productos que contienen las palabras buscadas y puntuar relevancia
     const candidatos = [];
     for (const item of indices) {
       const nom = norm(item[1]);
       const mrc = norm(item[2]);
       const ean = item[0];
+      const cat = item[4] || "";
       const textoCompleto = nom + " " + mrc + " " + ean;
 
       // Cada token (o alguno de sus sinónimos) debe figurar en el texto
@@ -238,14 +257,22 @@
           nom.startsWith(syn + " ") || nom.startsWith(syn) || nom === syn
         );
 
-      candidatos.push({ item, esPrefijo });
+      const esDerivado = !buscaSecundario && (RE_ACCESORIO_DERIVADO.test(nom) || (CATS_SECUNDARIAS.has(cat) && !esPrefijo));
+      let tier = 1;
+      if (esDerivado) {
+        tier = 2;
+      } else if (esPrefijo || cat === "carne_fresca") {
+        tier = 0;
+      }
+
+      candidatos.push({ item, esPrefijo, tier });
     }
 
     // 2. Si hay coincidencias donde el nombre del producto empieza con el término buscado
     // (ej: "leche", "arroz", "aceite", "yerba playadito", "dulce de leche", "heladera", "televisor"), filtramos estrictamente
     // para excluir productos derivados que solo contienen la palabra en el medio (alfajores, flanes, aderezos, etc.).
     // Los cortes de carne fresca coincidentes se preservan siempre para que aparezcan todos los cortes relacionados.
-    const prefijos = candidatos.filter((c) => c.esPrefijo || c.item[4] === "carne_fresca");
+    const prefijos = candidatos.filter((c) => c.tier === 0);
     const hayCortePrefijo = candidatos.some((c) => c.esPrefijo && c.item[4] === "carne_fresca");
     const usarEstricto =
       prefijos.length >= 3 ||

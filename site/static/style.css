@@ -1175,11 +1175,59 @@ body.con-zona .solo-zona { display: inline; }
   padding: .2rem .68rem;
   border-radius: 999px;
 }
+.ofertas-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  margin: .75rem 0 .85rem;
+}
+.of-chip {
+  padding: .28rem .72rem;
+  border-radius: 999px;
+  border: 1px solid var(--borde);
+  background: #fff;
+  color: var(--tinta);
+  font: inherit;
+  font-size: .8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color .15s, border-color .15s, color .15s;
+}
+.of-chip:hover {
+  border-color: var(--verde);
+  color: var(--verde);
+  background: #f0fdf4;
+}
+.of-chip.activo {
+  background: var(--verde);
+  border-color: var(--verde);
+  color: #fff;
+}
+.of-chip-destacado:not(.activo) {
+  border-color: #b7e4cc;
+  background: #e6f6ee;
+  color: var(--verde);
+}
+.ofertas-ocultos {
+  margin: -.3rem 0 .85rem;
+  font-size: .82rem;
+  color: var(--tinta-suave);
+}
+.of-link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: var(--azul);
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
 .ofertas-filtros {
   display: grid;
-  grid-template-columns: 1.6fr 1fr 1fr;
-  gap: .6rem;
-  margin: .85rem 0 1rem;
+  grid-template-columns: 1.5fr 1fr 1fr 1fr;
+  gap: .55rem;
+  margin: .5rem 0 1rem;
 }
 .ofertas-filtros input,
 .ofertas-filtros select {

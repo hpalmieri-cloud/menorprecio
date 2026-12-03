@@ -6,7 +6,7 @@ from datetime import date
 
 import duckdb
 
-from config import PRECIOS_PARQUET, PRODUCTOS_PARQUET
+from config import PRECIOS_CORTES_PARQUET, PRECIOS_PARQUET, PRODUCTOS_PARQUET
 
 # Directorio de folletos y catálogos oficiales de las principales cadenas de Argentina.
 # `banderas_sepa` vincula cada cadena con los nombres de bandera que informa al SEPA
@@ -214,7 +214,36 @@ def generar_ofertas(
            OR (promo2 IS NOT NULL AND promo2 > 0 AND promo2 < precio_lista)
     """).fetchone()
 
-    # 2. Top ofertas limpias y balanceadas por bandera (hasta 40 por bandera, 10% a 65% off)
+    # 2. Top ofertas limpias y balanceadas por bandera (hasta 35 por bandera, 10% a 65% off)
+    # + todas las promociones vigentes de cortes de carne fresca (desde 8% off).
+    sql_cortes_union = ""
+    if PRECIOS_CORTES_PARQUET.exists():
+        sql_cortes_union = f"""
+            UNION ALL
+            SELECT
+                c.ean,
+                c.nombre,
+                'carne_fresca' AS categoria,
+                trim(c.bandera) AS bandera,
+                c.precio_lista,
+                CASE
+                    WHEN c.promo1 IS NOT NULL AND c.promo1 > 0 AND c.promo1 < c.precio_lista
+                         AND (c.promo2 IS NULL OR c.promo2 <= 0 OR c.promo1 <= c.promo2)
+                    THEN c.promo1
+                    ELSE c.promo2
+                END AS precio_promo,
+                CASE
+                    WHEN c.promo1 IS NOT NULL AND c.promo1 > 0 AND c.promo1 < c.precio_lista
+                         AND (c.promo2 IS NULL OR c.promo2 <= 0 OR c.promo1 <= c.promo2)
+                    THEN c.promo1_leyenda
+                    ELSE c.promo2_leyenda
+                END AS leyenda,
+                c.suc_key
+            FROM '{PRECIOS_CORTES_PARQUET.as_posix()}' c
+            WHERE (c.promo1 IS NOT NULL AND c.promo1 > 0 AND c.promo1 < c.precio_lista)
+               OR (c.promo2 IS NOT NULL AND c.promo2 > 0 AND c.promo2 < c.precio_lista)
+        """
+
     filas = con.execute(f"""
         WITH promos AS (
             SELECT
@@ -245,6 +274,7 @@ def generar_ofertas(
                   (p.promo1 IS NOT NULL AND p.promo1 > 0 AND p.promo1 < p.precio_lista)
                   OR (p.promo2 IS NOT NULL AND p.promo2 > 0 AND p.promo2 < p.precio_lista)
               )
+            {sql_cortes_union}
         ),
         agrupado AS (
             SELECT
@@ -260,14 +290,20 @@ def generar_ofertas(
             FROM promos
             WHERE precio_promo IS NOT NULL AND precio_promo > 0
             GROUP BY ean, bandera
-            HAVING descuento_pct BETWEEN 10 AND 65
-               AND (n_sucursales >= 3 OR bandera = 'LA AGRICOLA REGIONAL COOPERATIVA LIMITADA')
+            HAVING (
+                (categoria = 'carne_fresca' AND descuento_pct BETWEEN 8 AND 65 AND n_sucursales >= 3)
+                OR (
+                    categoria != 'carne_fresca'
+                    AND descuento_pct BETWEEN 10 AND 65
+                    AND (n_sucursales >= 3 OR bandera = 'LA AGRICOLA REGIONAL COOPERATIVA LIMITADA')
+                )
+            )
         ),
         ranqueado AS (
             SELECT
                 *,
                 ROW_NUMBER() OVER (
-                    PARTITION BY bandera
+                    PARTITION BY bandera, (categoria = 'carne_fresca')
                     ORDER BY descuento_pct DESC, n_sucursales DESC, precio_promo ASC
                 ) AS rn
             FROM agrupado
@@ -299,6 +335,7 @@ def generar_ofertas(
             "categoria_nombre": cat_nom,
             "cadena": cadena_vis,
             "precio_lista_fmt": _ars(lista_p),
+            "precio_promo": round(float(promo_p)),
             "precio_promo_fmt": _ars(promo_p),
             "descuento_pct": int(pct),
             "leyenda": _limpiar_leyenda(leyenda),
