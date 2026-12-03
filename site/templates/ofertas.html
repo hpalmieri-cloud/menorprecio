@@ -38,8 +38,9 @@
       </p>
     </div>
     <div class="stats-acciones">
-      <a class="btn-primario btn-verde" href="#ofertas-hoy">Ver promos de hoy ↓</a>
+      <a class="btn-primario btn-verde" href="#buscador-vivo">Buscador en vivo ↓</a>
       <a class="btn-secundario" href="#folletos">Folletos oficiales ↓</a>
+      <a class="btn-secundario" href="#ofertas-hoy">Promos SEPA hoy ↓</a>
     </div>
   </header>
 
@@ -63,6 +64,60 @@
       <span class="etiqueta">Folletos oficiales</span>
       <strong class="cifra">{{ ofertas_resumen.total_folletos }}</strong>
       <span class="pct">accesos directos a catálogos vigentes</span>
+    </div>
+  </section>
+
+  <section class="bloque" id="buscador-vivo" aria-label="Buscador paralelo en vivo de ofertas online y folletos PDF">
+    <div class="bloque-cabecera">
+      <h2>Buscador en vivo: 10 cadenas online + folletos PDF</h2>
+      <div class="mpv-head-meta">
+        <span class="ofertas-contador">En vivo · Caché 4h</span>
+        <a class="enlace-csv" href="https://ofertas.menorprecio.com.ar/" target="_blank" rel="noopener">Pantalla completa ↗</a>
+      </div>
+    </div>
+
+    <div class="mpv-notice">
+      <strong>Fuente separada de SEPA:</strong> Esta búsqueda consulta en paralelo <strong>10 tiendas online oficiales</strong> (Carrefour, Día, Cooperativa Obrera, Coto Digital, La Anónima, Toledo, ChangoMâs, Jumbo, Disco y Vea) y los <strong>folletos PDF vigentes</strong> procesados con IA. Los descuentos exclusivos de tarjetas o membresías se muestran aparte.
+    </div>
+
+    <div class="mpv-search-box">
+      <div class="mpv-search-row">
+        <input id="mpv-q" type="search" placeholder="Buscá un producto (ej: aceite natura 1.5, coca cola 2.25, queso cremoso, jamon)..." value="aceite natura" autocomplete="off">
+        <select id="mpv-fuente" aria-label="Fuente de búsqueda en vivo">
+          <option value="todas">Fuente: Online + Folletos PDF</option>
+          <option value="tiendas">Solo Tiendas Online (10)</option>
+          <option value="folletos">Solo Folletos PDF (IA)</option>
+        </select>
+        <select id="mpv-orden" aria-label="Ordenar resultados en vivo">
+          <option value="precio_efectivo">Ordenar: Menor precio efectivo</option>
+          <option value="precio_unidad">Ordenar: Menor precio por kg / L</option>
+          <option value="ahorro">Ordenar: Mayor ahorro %</option>
+          <option value="relevancia">Ordenar: Relevancia</option>
+        </select>
+        <button type="button" id="mpv-btn" class="mpv-btn-primary">Buscar ofertas</button>
+      </div>
+      <div class="mpv-controls">
+        <label><input type="checkbox" id="mpv-solo-ofertas"> Solo con oferta / promo universal</label>
+        <label><input type="checkbox" id="mpv-fresco"> Ignorar caché (consultar en vivo)</label>
+      </div>
+      <div class="mpv-suggestions" id="mpv-suggestions">
+        <span class="mpv-sug-label">Probar:</span>
+        <button type="button" class="mpv-chip" data-mpv-q="aceite natura 1.5">aceite natura 1.5</button>
+        <button type="button" class="mpv-chip" data-mpv-q="coca cola 2.25">coca cola 2.25</button>
+        <button type="button" class="mpv-chip" data-mpv-q="yerba">yerba</button>
+        <button type="button" class="mpv-chip" data-mpv-q="cerveza">cerveza</button>
+        <button type="button" class="mpv-chip" data-mpv-q="queso">queso (folletos)</button>
+        <button type="button" class="mpv-chip" data-mpv-q="jamon">jamón (folletos)</button>
+        <button type="button" class="mpv-chip" data-mpv-q="asado">asado</button>
+      </div>
+      <div id="mpv-folletos-bar" class="mpv-folletos-bar" hidden></div>
+    </div>
+
+    <div id="mpv-status" class="mpv-status-bar"></div>
+    <div id="mpv-summary" class="mpv-summary"></div>
+    <div id="mpv-results" class="mpv-grid"></div>
+    <div id="mpv-mas-wrap" class="mpv-mas-wrap" hidden>
+      <button type="button" id="mpv-btn-mas" class="btn-secundario"></button>
     </div>
   </section>
 
@@ -214,6 +269,238 @@
 {% endblock %}
 
 {% block scripts %}
+<script>
+(function () {
+  "use strict";
+  var API_BASE = "https://ofertas.menorprecio.com.ar";
+  var LIMITE_INICIAL = 12;
+
+  var inpQ = document.getElementById("mpv-q");
+  var selFuente = document.getElementById("mpv-fuente");
+  var selOrden = document.getElementById("mpv-orden");
+  var btnBuscar = document.getElementById("mpv-btn");
+  var chkOfertas = document.getElementById("mpv-solo-ofertas");
+  var chkFresco = document.getElementById("mpv-fresco");
+  var sugWrap = document.getElementById("mpv-suggestions");
+  var folletosBar = document.getElementById("mpv-folletos-bar");
+  var statusBar = document.getElementById("mpv-status");
+  var summaryEl = document.getElementById("mpv-summary");
+  var resultsEl = document.getElementById("mpv-results");
+  var masWrap = document.getElementById("mpv-mas-wrap");
+  var btnMas = document.getElementById("mpv-btn-mas");
+  if (!inpQ || !resultsEl) return;
+
+  var ultimosItems = [];
+  var mostrandoTodos = false;
+
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function safeUrl(u) {
+    if (!u || typeof u !== "string") return "";
+    return /^https?:\/\//i.test(u.trim()) ? u.trim() : "";
+  }
+
+  function safeColor(c, fallback) {
+    return (typeof c === "string" && /^#[0-9a-fA-F]{3,8}$/.test(c.trim())) ? c.trim() : fallback;
+  }
+
+  function fmt(n) {
+    if (n == null || isNaN(Number(n))) return "";
+    return "$" + Number(n).toLocaleString("es-AR", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  }
+
+  function renderCard(o) {
+    var color = safeColor(o.cadena_color, "#12496b");
+    var precioTachado = o.precio_lista && o.precio_lista > o.precio_efectivo_unitario
+      ? o.precio_lista
+      : (o.precio_venta > o.precio_efectivo_unitario ? o.precio_venta : null);
+    var isFolleto = o.origen === "folleto_pdf";
+    var qtyNote = o.cantidad_minima_efectiva > 1
+      ? "Efectivo c/u llevando " + o.cantidad_minima_efectiva + " (1 u.: " + fmt(o.precio_venta) + ")"
+      : (o.ahorro_pct > 0 ? "Ahorrás " + o.ahorro_pct + "% directo" : (isFolleto ? "Precio publicado en folleto" : "Precio regular online"));
+    var umText = o.precio_por_unidad_medida ? fmt(o.precio_por_unidad_medida) + " / " + (o.unidad_medida || "") : "";
+
+    var mpTags = (o.promos_medio_pago || []).slice(0, 2).map(function (p) {
+      return '<span class="mpv-tag-mp">💳 ' + esc(p.etiqueta) + "</span>";
+    }).join("");
+    var origenTag = isFolleto
+      ? '<span class="mpv-tag-folleto">📄 Folleto PDF' + (o.folleto_pagina ? " · pág. " + esc(o.folleto_pagina) : "") + "</span>"
+      : "";
+    var campTags = (o.promos_campana || []).slice(0, 1).map(function (p) {
+      return '<span class="mpv-tag-camp">🏷️ ' + esc(p.etiqueta) + "</span>";
+    }).join("");
+
+    var imgUrl = safeUrl(o.imagen_url);
+    var prodUrl = safeUrl(o.url_producto);
+    var linkLabel = isFolleto ? "Ver folleto PDF ↗" : "Ver en " + esc(o.cadena_nombre) + " ↗";
+    var footLeft = esc(umText) + (o.vigencia_promo ? (umText ? " · " : "") + "Hasta " + esc(o.vigencia_promo) : "");
+
+    return (
+      '<article class="mpv-card">' +
+        '<div class="mpv-card-top">' +
+          '<span class="mpv-chain-badge" style="background:' + color + '">' + esc(o.cadena_nombre) + "</span>" +
+          (o.promo_principal ? '<span class="mpv-promo-badge">' + esc(o.promo_principal) + "</span>" : "") +
+        "</div>" +
+        '<div class="mpv-prod-row">' +
+          (imgUrl ? '<img src="' + esc(imgUrl) + '" alt="" loading="lazy">' : "") +
+          '<div class="mpv-prod-info">' +
+            '<div class="mpv-prod-title">' + esc(o.nombre) + "</div>" +
+            '<div class="mpv-prod-meta">' + esc(o.marca || "") + (o.ean ? " · EAN " + esc(o.ean) : "") + "</div>" +
+          "</div>" +
+        "</div>" +
+        '<div class="mpv-prices-wrap">' +
+          '<div class="mpv-prices">' +
+            '<span class="mpv-price-eff">' + esc(fmt(o.precio_efectivo_unitario)) + "</span>" +
+            (precioTachado ? '<span class="mpv-price-old">' + esc(fmt(precioTachado)) + "</span>" : "") +
+          "</div>" +
+          '<div class="mpv-price-sub">' + esc(qtyNote) + "</div>" +
+        "</div>" +
+        ((origenTag || mpTags || campTags) ? '<div class="mpv-extra-tags">' + origenTag + mpTags + campTags + "</div>" : "") +
+        '<div class="mpv-card-foot">' +
+          "<span>" + footLeft + "</span>" +
+          (prodUrl ? '<a href="' + esc(prodUrl) + '" target="_blank" rel="noopener noreferrer nofollow">' + linkLabel + "</a>" : "") +
+        "</div>" +
+      "</article>"
+    );
+  }
+
+  function pintarGrilla() {
+    if (!ultimosItems.length) {
+      resultsEl.innerHTML = '<div class="mpv-empty">No se encontraron productos con esos filtros.</div>';
+      if (masWrap) masWrap.hidden = true;
+      return;
+    }
+    var visibles = mostrandoTodos ? ultimosItems : ultimosItems.slice(0, LIMITE_INICIAL);
+    resultsEl.innerHTML = visibles.map(renderCard).join("");
+
+    if (masWrap && btnMas) {
+      var restantes = ultimosItems.length - visibles.length;
+      if (restantes > 0) {
+        btnMas.textContent = "Mostrar " + restantes + " resultados más (" + ultimosItems.length + " en total)";
+        masWrap.hidden = false;
+      } else if (ultimosItems.length > LIMITE_INICIAL) {
+        btnMas.textContent = "Mostrar solo los primeros " + LIMITE_INICIAL;
+        masWrap.hidden = false;
+      } else {
+        masWrap.hidden = true;
+      }
+    }
+  }
+
+  function renderRespuesta(data) {
+    statusBar.innerHTML = (data.estado_cadenas || []).map(function (c) {
+      var ok = c.estado === "ok";
+      var dotColor = ok ? safeColor(c.cadena_color, "#0b7a4b") : "#c62828";
+      var info = ok
+        ? c.cantidad + " prod · " + c.con_oferta + " of. · " + (c.desde_cache ? "CACHÉ" : "VIVO") + " (" + c.latencia_ms + "ms)"
+        : "Sin respuesta";
+      return (
+        '<div class="mpv-chain-status">' +
+          '<span class="mpv-dot" style="background:' + dotColor + '"></span>' +
+          "<strong>" + esc(c.cadena_nombre) + "</strong>" +
+          "<span>" + esc(info) + "</span>" +
+        "</div>"
+      );
+    }).join("");
+
+    var r = data.resumen || {};
+    summaryEl.innerHTML =
+      "<div><strong>" + esc(r.total_resultados || 0) + "</strong> productos encontrados (<strong>" +
+      esc(r.con_oferta_universal || 0) + "</strong> con oferta universal) · " +
+      esc(r.cadenas_ok || 0) + "/" + esc(r.cadenas_totales || 0) + " fuentes OK</div>" +
+      "<div>Tiempo total: <strong>" + esc(r.latencia_total_ms || 0) + " ms</strong> · Desde caché: " +
+      esc(r.cadenas_desde_cache || 0) + "/" + esc(r.cadenas_totales || 0) + "</div>";
+
+    ultimosItems = data.resultados || [];
+    mostrandoTodos = false;
+    pintarGrilla();
+  }
+
+  function buscar() {
+    var q = inpQ.value.trim();
+    if (!q) return;
+    btnBuscar.disabled = true;
+    btnBuscar.textContent = "Buscando…";
+    resultsEl.innerHTML = '<div class="mpv-empty">Consultando 10 cadenas online y folletos en paralelo…</div>';
+    if (masWrap) masWrap.hidden = true;
+
+    var params = new URLSearchParams({
+      q: q,
+      fuente: selFuente.value,
+      orden: selOrden.value,
+      solo_ofertas: chkOfertas.checked ? "1" : "0",
+      fresco: chkFresco.checked ? "1" : "0",
+    });
+
+    fetch(API_BASE + "/api/buscar?" + params.toString())
+      .then(function (res) {
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.json();
+      })
+      .then(renderRespuesta)
+      .catch(function () {
+        resultsEl.innerHTML =
+          '<div class="mpv-empty">No se pudo conectar ahora con el buscador en vivo. Podés intentar en unos segundos, abrir <a href="https://ofertas.menorprecio.com.ar/" target="_blank" rel="noopener">ofertas.menorprecio.com.ar ↗</a> o revisar las promos SEPA más abajo.</div>';
+      })
+      .finally(function () {
+        btnBuscar.disabled = false;
+        btnBuscar.textContent = "Buscar ofertas";
+        chkFresco.checked = false;
+      });
+  }
+
+  function cargarFolletos() {
+    fetch(API_BASE + "/api/folletos")
+      .then(function (res) { return res.ok ? res.json() : []; })
+      .then(function (folletos) {
+        if (!folletos || !folletos.length) {
+          folletosBar.hidden = true;
+          return;
+        }
+        folletosBar.hidden = false;
+        folletosBar.innerHTML = "<strong>📄 Folletos vigentes cargados:</strong> " + folletos.map(function (f) {
+          var u = safeUrl(f.fuente_url);
+          var link = u
+            ? '<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer nofollow">' + esc(f.titulo) + "</a>"
+            : esc(f.titulo);
+          return "<span>" + esc(f.cadena_nombre) + ": " + link + " (" + esc(f.cantidad_ofertas) + " of." +
+            (f.vigencia_hasta ? ", hasta " + esc(f.vigencia_hasta) : "") + ")</span>";
+        }).join(" · ");
+      })
+      .catch(function () {});
+  }
+
+  btnBuscar.addEventListener("click", buscar);
+  inpQ.addEventListener("keydown", function (e) { if (e.key === "Enter") buscar(); });
+  selFuente.addEventListener("change", buscar);
+  selOrden.addEventListener("change", buscar);
+  chkOfertas.addEventListener("change", buscar);
+  if (sugWrap) {
+    sugWrap.addEventListener("click", function (e) {
+      var b = e.target.closest(".mpv-chip");
+      if (!b) return;
+      inpQ.value = b.dataset.mpvQ || "";
+      buscar();
+    });
+  }
+  if (btnMas) {
+    btnMas.addEventListener("click", function () {
+      mostrandoTodos = !mostrandoTodos;
+      pintarGrilla();
+    });
+  }
+
+  cargarFolletos();
+  buscar();
+})();
+</script>
 <script>
 (function () {
   "use strict";
