@@ -92,6 +92,29 @@
       </article>
       {% endfor %}
     </div>
+
+    {% if tiendas_electro %}
+    <h3 class="subtitulo-bloque">Electrodomésticos y tecnología</h3>
+    <p class="nota-campo">
+      Tiendas especializadas en electrodomésticos (fuera del relevamiento SEPA de supermercados) para comparar ofertas, cuotas y catálogos online.
+    </p>
+    <div class="grilla-folletos grilla-folletos-electro">
+      {% for t in tiendas_electro %}
+      <article class="tarjeta-folleto" style="--color-cadena: {{ t.color }};">
+        <div class="folleto-top">
+          <span class="folleto-cobertura">{{ t.cobertura }}</span>
+          <span class="folleto-badge folleto-badge-electro">Tienda electro</span>
+        </div>
+        <h3>{{ t.nombre }}</h3>
+        <p>{{ t.subtitulo }}</p>
+        <a class="folleto-link" href="{{ t.url }}" target="_blank" rel="noopener noreferrer nofollow">
+          <span>{{ t.etiqueta_btn }}</span>
+          <span aria-hidden="true">↗</span>
+        </a>
+      </article>
+      {% endfor %}
+    </div>
+    {% endif %}
   </section>
 
   <section class="bloque" id="ofertas-hoy">

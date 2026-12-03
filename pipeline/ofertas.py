@@ -104,6 +104,37 @@ FOLLETOS_OFICIALES: list[dict] = [
     },
 ]
 
+# Tiendas especializadas en electrodomésticos y tecnología (fuera del relevamiento SEPA).
+TIENDAS_ELECTRO: list[dict] = [
+    {
+        "nombre": "Frávega",
+        "subtitulo": "Ofertas en TV, heladeras, lavarropas, celulares y más",
+        "cobertura": "Nacional · Online y sucursales",
+        "url": "https://www.fravega.com/l/?promociones=ofertas",
+        "url_busqueda": "https://www.fravega.com/l/?keyword={q_plus}",
+        "etiqueta_btn": "Ver ofertas Frávega",
+        "color": "#5a287f",
+    },
+    {
+        "nombre": "Naldo",
+        "subtitulo": "Promociones, cuotas y catálogo de electro y tecnología",
+        "cobertura": "Interior y AMBA · Online y sucursales",
+        "url": "https://www.naldo.com.ar/ofertas",
+        "url_busqueda": "https://www.naldo.com.ar/{q_pct}?_q={q_pct}&map=ft",
+        "etiqueta_btn": "Ver ofertas Naldo",
+        "color": "#004b93",
+    },
+    {
+        "nombre": "Cetrogar",
+        "subtitulo": "Descuentos vigentes en electrodomésticos, clima y audio",
+        "cobertura": "Nacional · Online y sucursales",
+        "url": "https://www.cetrogar.com.ar/ofertas",
+        "url_busqueda": "https://www.cetrogar.com.ar/s?q={q_plus}",
+        "etiqueta_btn": "Ver ofertas Cetrogar",
+        "color": "#d51920",
+    },
+]
+
 # Etiqueta legible más corta para cadenas con razón social larga en SEPA.
 ALIAS_BANDERA = {
     "Cooperativa Obrera Limitada de Consumo y Vivienda": "Cooperativa Obrera",
@@ -311,10 +342,11 @@ def generar_ofertas(
             "total_registros_promo_fmt": f"{total_regs_promo:,}".replace(",", "."),
             "total_banderas_promo": total_banderas_promo,
             "descuento_mediano_fmt": f"{desc_mediano}%",
-            "total_folletos": len(folletos_ctx),
+            "total_folletos": len(folletos_ctx) + len(TIENDAS_ELECTRO),
             "total_destacadas": len(ofertas_destacadas),
         },
         "folletos": folletos_ctx,
+        "tiendas_electro": TIENDAS_ELECTRO,
         "ofertas": ofertas_destacadas,
         "filtro_cadenas": sorted(cadenas_set),
         "filtro_categorias": sorted(categorias_set.items(), key=lambda kv: kv[1]),

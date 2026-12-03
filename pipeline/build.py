@@ -7,6 +7,7 @@ import shutil
 import unicodedata
 from datetime import date, datetime
 from pathlib import Path
+from urllib.parse import quote, quote_plus
 
 import duckdb
 from jinja2 import Environment, FileSystemLoader, select_autoescape
@@ -22,7 +23,7 @@ from config import (
     SITE,
 )
 from estadisticas import generar_estadisticas
-from ofertas import generar_ofertas
+from ofertas import TIENDAS_ELECTRO, generar_ofertas
 from ubicaciones import (
     PROVINCIAS,
     clave_localidad,
@@ -116,6 +117,67 @@ def direccion(texto: str) -> str:
     if not limpio:
         return ""
     return limpio.title()
+
+
+_SPECS_NO_MODELO = re.compile(
+    r"^(?:\d+(?:GB|TB|MB|ML|CC|GR|GRS|KG|LTS?|LT|L|W|HZ|BTU|FG|PULG|CM|MM|MT|MTS|M|U|UN|CU|K|G|V|A)|[2345]G|[248]K|\d+/\d+)$",
+    re.IGNORECASE,
+)
+
+
+def consulta_electro(nombre: str, marca: str) -> str:
+    """Extrae una búsqueda limpia (marca + modelo o nombre depurado) para tiendas de electro."""
+    marca_clean = re.sub(r"\b(ELEC|ARGENTINA|S\.?A\.?|S\.?R\.?L\.?)\b", "", (marca or "").upper()).strip()
+    if marca_clean in ("SIN MARCA", "S/D", "GENERICO", "NO APLICA MARCA"):
+        marca_clean = ""
+
+    raw = re.sub(r",\s*\d+\s*CU\b.*", "", (nombre or "").upper())
+    raw = re.sub(r"[.,]+(?=\s|$)", " ", raw)
+    raw = re.sub(r"[\"']", " ", raw)
+    raw = re.sub(r"\s+", " ", raw).strip()
+
+    # 1. Si hay un código de modelo alfanumérico (ej. 43PFD6910/77, HDR280F50B, UN50U8000FGCZB),
+    # buscar por marca + modelo devuelve coincidencias exactas en Frávega, Naldo y Cetrogar.
+    for tok in raw.split():
+        base = tok.split("/")[0]
+        if (
+            len(base) >= 5
+            and re.search(r"[A-Z]", base)
+            and re.search(r"\d", base)
+            and not _SPECS_NO_MODELO.match(base)
+        ):
+            if marca_clean and marca_clean not in base:
+                return f"{marca_clean.title()} {base}"
+            return base
+
+    # 2. Si no hay código de modelo claro (ej. celulares Motorola G06 / Samsung Galaxy A17),
+    # limpiamos especificaciones ruidosas y tomamos marca + palabras clave.
+    palabras = []
+    for tok in raw.split():
+        if tok in ("LIBRE", "NFC", "FHD", "UHD", "HD", "DIG", "DIGITAL", "CICLICA", "CICLICIA", "X", "DE", "CON", "PARA", "TI"):
+            continue
+        if _SPECS_NO_MODELO.match(tok):
+            continue
+        palabras.append(tok)
+    if marca_clean and marca_clean not in " ".join(palabras):
+        palabras.insert(0, marca_clean)
+    return " ".join(palabras[:4]).title()
+
+
+def enlaces_electro(nombre: str, marca: str) -> dict:
+    """Arma consulta limpia y enlaces de búsqueda en Frávega, Naldo y Cetrogar."""
+    q = consulta_electro(nombre, marca)
+    q_plus = quote_plus(q)
+    q_pct = quote(q, safe="")
+    tiendas = [
+        {
+            "nombre": t["nombre"],
+            "color": t["color"],
+            "url": t["url_busqueda"].format(q_plus=q_plus, q_pct=q_pct),
+        }
+        for t in TIENDAS_ELECTRO
+    ]
+    return {"consulta": q, "tiendas": tiendas}
 
 
 def fecha_larga(d: date) -> str:
@@ -665,6 +727,7 @@ def main() -> None:
             n_productos=c["n_productos"],
             unidad_conteo=c["unidad_conteo"],
             es_carne_fresca=es_cf,
+            tiendas_electro=TIENDAS_ELECTRO if c["slug"] == "electro" else [],
             productos=filas,
         ), encoding="utf-8")
 
@@ -790,6 +853,7 @@ def main() -> None:
             ofertas_restantes=tot_ops > len(mostrar),
             por_cadena=cadena_ctx,
             provincias=prov_ctx,
+            electro_comparar=enlaces_electro(p["nombre"], p["marca_limpia"] or p["marca"] or "") if p["categoria"] == "electro" else None,
             parrafo=parrafo,
             jsonld=jsonld,
         ), encoding="utf-8")

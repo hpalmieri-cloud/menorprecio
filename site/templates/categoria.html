@@ -40,6 +40,18 @@
     {{ n_productos }} {{ unidad_conteo }} relevados<span class="solo-pais"> en {{ total_sucursales }} sucursales</span>.{% if es_carne_fresca %} Precios por kilogramo.{% endif %}
     Ordenados por cantidad de locales donde se consiguen.
   </p>
+  {% if tiendas_electro %}
+  <div class="franja-electro">
+    <span class="franja-electro-texto">
+      <strong>¿Buscás más opciones en electro?</strong> Compará también ofertas online en:
+    </span>
+    <span class="franja-electro-links">
+      {% for t in tiendas_electro %}
+      <a class="btn-tienda-electro" style="--color-cadena: {{ t.color }};" href="{{ t.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ t.nombre }} ↗</a>
+      {% endfor %}
+    </span>
+  </div>
+  {% endif %}
 </header>
 
 <section class="contenedor">

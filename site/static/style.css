@@ -1042,6 +1042,97 @@ body.con-zona .solo-zona { display: inline; }
   background: var(--fondo-alt);
   color: var(--tinta-suave);
 }
+.folleto-badge-electro {
+  background: var(--azul-claro);
+  color: var(--azul);
+}
+.subtitulo-bloque {
+  font-size: 1.05rem;
+  margin: 1.65rem 0 .45rem;
+  color: var(--tinta);
+}
+.grilla-folletos-electro {
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+}
+
+/* ---------- comparar en tiendas de electro (Frávega, Naldo, Cetrogar) ---------- */
+.franja-electro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .65rem 1rem;
+  margin: .95rem 0 .35rem;
+  padding: .75rem 1rem;
+  background: var(--fondo-alt);
+  border: 1px solid var(--borde);
+  border-left: 4px solid var(--azul);
+  border-radius: var(--radio);
+  font-size: .88rem;
+}
+.franja-electro-texto { color: var(--tinta); }
+.franja-electro-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+}
+.btn-tienda-electro {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  padding: .34rem .78rem;
+  border-radius: 999px;
+  background: var(--color-cadena, var(--azul));
+  color: #fff !important;
+  font-size: .82rem;
+  font-weight: 650;
+  text-decoration: none !important;
+  transition: transform .12s, filter .15s;
+}
+.btn-tienda-electro:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+}
+
+.panel-electro {
+  background: var(--fondo-alt);
+  border: 1px solid var(--borde);
+  border-left: 4px solid #5a287f;
+  border-radius: var(--radio);
+  padding: 1rem 1.2rem .9rem;
+}
+.panel-electro h2 { margin-bottom: .45rem; }
+.electro-botones {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .65rem;
+  margin: .65rem 0 .55rem;
+}
+.btn-electro-comparar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .62rem .95rem;
+  border-radius: 10px;
+  background: var(--color-cadena, var(--azul));
+  color: #fff !important;
+  text-decoration: none !important;
+  font-size: .88rem;
+  font-weight: 500;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, .1);
+  transition: transform .14s, filter .15s, box-shadow .15s;
+}
+.btn-electro-comparar:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, .16);
+}
+.nota-electro-externo { margin-bottom: 0; font-size: .78rem; }
+
+@media (max-width: 640px) {
+  .electro-botones { grid-template-columns: 1fr; }
+}
 .tarjeta-folleto h3 {
   margin: .15rem 0 0;
   font-size: 1.04rem;

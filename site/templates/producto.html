@@ -61,6 +61,26 @@
     <div id="panel-zona-cuerpo"></div>
   </section>
 
+  {% if electro_comparar %}
+  <section class="bloque panel-electro" aria-label="Comparar en tiendas de electrodomésticos">
+    <h2>Comparar también en tiendas de electrodomésticos</h2>
+    <p class="nota-campo">
+      Buscá <strong>“{{ electro_comparar.consulta }}”</strong> directamente en las principales casas de electro del país:
+    </p>
+    <div class="electro-botones">
+      {% for t in electro_comparar.tiendas %}
+      <a class="btn-electro-comparar" style="--color-cadena: {{ t.color }};" href="{{ t.url }}" target="_blank" rel="noopener noreferrer nofollow">
+        <span>Buscar en <strong>{{ t.nombre }}</strong></span>
+        <span aria-hidden="true">↗</span>
+      </a>
+      {% endfor %}
+    </div>
+    <p class="nota-campo nota-electro-externo">
+      Enlaces directos a tiendas online externas (no forman parte del relevamiento oficial SEPA de supermercados).
+    </p>
+  </section>
+  {% endif %}
+
   <section class="panel-precios solo-pais" aria-label="Resumen de precios">
     <div class="dato">
       <span class="etiqueta">Más barato</span>
