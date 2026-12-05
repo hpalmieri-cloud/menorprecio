@@ -16,6 +16,7 @@ from config import (
     ADSENSE_CLIENT,
     DATA,
     DIST,
+    ESTACIONES_SERVICIO,
     FICHAS_MVP,
     PRECIOS_CORTES_PARQUET,
     PRECIOS_PARQUET,
@@ -680,11 +681,47 @@ def main() -> None:
             "n_sucursales": p["n_sucursales"],
         })
 
-    brecha = con.execute(f"""
-        SELECT AVG((precio_max - precio_min) / nullif(precio_min, 0)) * 100
-        FROM '{PRODUCTOS_PARQUET.as_posix()}'
-        WHERE n_cadenas >= 5 AND precio_min > 0
-    """).fetchone()[0] or 0
+    est_sql = ", ".join(f"'{e}'" for e in ESTACIONES_SERVICIO)
+    brecha_cadenas, brecha_robusta, n_brecha_50 = con.execute(f"""
+        WITH super AS (
+            SELECT ean, bandera, precio_lista
+            FROM '{PRECIOS_PARQUET.as_posix()}'
+            WHERE bandera NOT IN ({est_sql})
+              AND NOT (ean LIKE '0%' OR ean LIKE '2%' OR ean LIKE 'corte-%')
+              AND precio_lista > 0
+        ),
+        por_cad AS (
+            SELECT ean, bandera, MEDIAN(precio_lista) AS med_cad
+            FROM super
+            GROUP BY ean, bandera
+        ),
+        inter_cad AS (
+            SELECT ean,
+                   MIN(med_cad) AS min_cad,
+                   MAX(med_cad) AS max_cad,
+                   COUNT(*) AS n_cad
+            FROM por_cad
+            GROUP BY ean
+            HAVING n_cad >= 5 AND min_cad > 0
+        ),
+        p05_p95 AS (
+            SELECT ean,
+                   QUANTILE_CONT(precio_lista, 0.05) AS p05,
+                   QUANTILE_CONT(precio_lista, 0.95) AS p95
+            FROM super
+            WHERE ean IN (SELECT ean FROM inter_cad)
+            GROUP BY ean
+        )
+        SELECT
+            AVG((i.max_cad - i.min_cad) / i.min_cad) * 100.0 AS brecha_cadenas,
+            AVG((p.p95 - p.p05) / NULLIF(p.p05, 0)) * 100.0 AS brecha_robusta,
+            SUM(CASE WHEN (i.max_cad - i.min_cad) / i.min_cad >= 0.50 THEN 1 ELSE 0 END) AS n_brecha_50
+        FROM inter_cad i
+        JOIN p05_p95 p ON p.ean = i.ean
+    """).fetchone()
+    brecha_cadenas = brecha_cadenas or 0
+    brecha_robusta = brecha_robusta or 0
+    n_brecha_50 = int(n_brecha_50 or 0)
 
     (DIST / "index.html").write_text(env.get_template("index.html").render(
         **ctx_base,
@@ -694,7 +731,9 @@ def main() -> None:
                      "todos los días. Encontrá el mejor precio por producto, cadena y sucursal."),
         categorias=categorias_ctx,
         destacados=destacados,
-        brecha_promedio=f"{brecha:.0f}",
+        brecha_promedio=f"{brecha_cadenas:.0f}",
+        brecha_robusta=f"{brecha_robusta:.0f}",
+        productos_brecha_50=f"{n_brecha_50:,}".replace(",", "."),
         guias_destacadas=GUIAS[:4],
         total_guias=len(GUIAS),
     ), encoding="utf-8")
