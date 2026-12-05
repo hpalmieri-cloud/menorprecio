@@ -96,6 +96,68 @@
   </div>
 </section>
 
+<section class="seccion home-editorial" id="guias-destacadas">
+  <div class="contenedor">
+    <div class="bloque-cabecera">
+      <h2>Guías prácticas para ahorrar en el súper</h2>
+      <a class="enlace-csv" href="/guias/">Ver las {{ total_guias }} guías →</a>
+    </div>
+    <p class="nota-campo">
+      Cómo calcular descuentos reales por unidad, comparar cortes de carne por kilo, detectar la reduflación y hacer valer tus derechos en caja.
+    </p>
+    <div class="grilla-guias">
+      {% for g in guias_destacadas %}
+      <article class="tarjeta-guia">
+        <div class="guia-meta-top">
+          <span class="badge-formato">{{ g.etiqueta }}</span>
+          <span class="descarga-meta">{{ g.lectura }}</span>
+        </div>
+        <h3><a href="/guias/{{ g.slug }}/">{{ g.titulo }}</a></h3>
+        <p>{{ g.resumen }}</p>
+        <a class="guia-leer-mas" href="/guias/{{ g.slug }}/">Leer guía →</a>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="seccion home-metodologia">
+  <div class="contenedor">
+    <h2>Cómo te ayuda Menor Precio a pagar menos</h2>
+    <p class="home-bajada-editorial">
+      En el relevamiento del <strong>{{ fecha_larga }}</strong> procesamos <strong>{{ total_productos }} productos</strong>
+      en <strong>{{ total_sucursales }} sucursales</strong> de toda la Argentina. Para un mismo artículo con idéntico código
+      de barras, la brecha promedio entre el supermercado más barato y el más caro supera hoy el <strong>{{ brecha_promedio }}%</strong>.
+    </p>
+    <div class="home-pilares">
+      <article class="pilar-card">
+        <h3>1. Datos oficiales todos los días</h3>
+        <p>
+          Procesamos diariamente el volcado público <strong>SEPA — Precios Claros</strong> de la Secretaría de Comercio de la Nación,
+          depuramos precios atípicos de carga y ordenamos siempre de menor a mayor sin alterar resultados.
+        </p>
+        <a href="/precios/como-funciona/">Conocé nuestra metodología →</a>
+      </article>
+      <article class="pilar-card">
+        <h3>2. Precios reales de tu barrio</h3>
+        <p>
+          Elegí tu localidad en el buscador superior o activá tu ubicación automática para filtrar las sucursales cercanas,
+          ver direcciones exactas y escanear códigos de barras directo frente a la góndola.
+        </p>
+        <a href="/precios/zona/">Explorar precios por provincia y zona →</a>
+      </article>
+      <article class="pilar-card">
+        <h3>3. Ofertas, folletos y datos abiertos</h3>
+        <p>
+          Combinamos las promociones informadas al SEPA con un buscador en vivo sobre 10 tiendas online y folletos PDF vigentes,
+          más tablas abiertas descargables en CSV y JSON para periodistas e investigadores.
+        </p>
+        <a href="/estadisticas/">Ver estadísticas descargables →</a>
+      </article>
+    </div>
+  </div>
+</section>
+
 <div id="modal-escaner" class="modal-escaner" role="dialog" aria-modal="true" aria-label="Escáner de código de barras" hidden>
   <div class="modal-escaner-fondo" id="modal-escaner-fondo"></div>
   <div class="modal-escaner-caja">

@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+
+{% block contenido %}
+<article class="contenedor ficha" style="max-width: 760px">
+  <header class="ficha-cabecera">
+    <h1>Términos y condiciones de uso</h1>
+  </header>
+
+  <section class="bloque texto">
+    <p>Última actualización: {{ fecha_larga }}.</p>
+
+    <h2>1. Objeto del sitio</h2>
+    <p>
+      <strong>Menor Precio</strong> (<code>menorprecio.com.ar</code>) es un servicio informativo independiente y gratuito
+      que permite consultar y comparar precios de supermercados, promociones, estadísticas de dispersión y guías de
+      consumo en la República Argentina. Menor Precio <strong>no vende productos</strong>, no intermedia transacciones
+      comerciales ni recibe pagos de los comercios listados para alterar el orden de los precios.
+    </p>
+
+    <h2>2. Origen de los datos y exactitud</h2>
+    <p>
+      Los precios por sucursal, las fichas de producto, los cortes de carne fresca y las estadísticas descargables se
+      elaboran a partir del relevamiento público <strong>SEPA — Precios Claros</strong> de la Secretaría de Comercio de
+      la Nación, publicado bajo licencia <a href="https://www.preciosclaros.gob.ar/terminos_y_condiciones.html" rel="nofollow noopener">CC BY 2.5 AR</a>.
+    </p>
+    <p>
+      Complementariamente, la sección <a href="/ofertas/">Ofertas y folletos</a> ofrece un buscador en paralelo sobre
+      catálogos web públicos, folletos digitales vigentes y enlaces externos a tiendas oficiales de supermercados y
+      electrodomésticos.
+    </p>
+    <p>
+      Todos los valores exhibidos tienen carácter estrictamente orientativo y pueden variar en góndola por cambios
+      intradiarios, falta de stock, condiciones bancarias o errores de carga del comercio informante. Antes de concretar
+      una compra, verificá siempre el precio final y las condiciones vigentes directamente en el local o en el sitio oficial
+      del vendedor.
+    </p>
+
+    <h2>3. Independencia y marcas de terceros</h2>
+    <p>
+      Menor Precio no tiene relación societaria, comercial ni institucional con el Estado Nacional ni con las cadenas de
+      supermercados o tiendas mencionadas. Todos los nombres comerciales, marcas y signos distintivos pertenecen a sus
+      respectivos titulares y se utilizan únicamente con fines informativos de identificación.
+    </p>
+
+    <h2>4. Uso de datos abiertos y propiedad editorial</h2>
+    <p>
+      Los archivos estadísticos publicados en <a href="/estadisticas/">/estadisticas/</a> pueden reproducirse y reutilizarse
+      libremente bajo licencia <strong>CC BY 4.0</strong> citando la fuente (<em>Menor Precio con datos oficiales SEPA — Precios Claros</em>).
+      Las guías editoriales, textos originales, diseño y código del sitio pertenecen a Menor Precio; queda permitida la cita
+      parcial con enlace directo a la fuente.
+    </p>
+
+    <h2>5. Enlaces externos y limitación de responsabilidad</h2>
+    <p>
+      El sitio incluye enlaces hacia portales oficiales, folletos digitales y tiendas externas de terceros. Menor Precio no
+      controla la disponibilidad, el contenido ni las políticas de privacidad de dichos sitios externos, ni asume
+      responsabilidad por compras, envíos, garantías o diferencias de cobro con los comercios. Ante incumplimientos de
+      exhibición de precios o publicidad engañosa, el reclamo corresponde ante el comercio y las autoridades de
+      Defensa del Consumidor o el SEPA (0800-666-1518).
+    </p>
+
+    <h2>6. Modificaciones y contacto</h2>
+    <p>
+      Podemos actualizar estos términos para reflejar mejoras técnicas o cambios normativos. Ante cualquier consulta,
+      corrección o solicitud escribinos a través de la página de <a href="/contacto">Contacto</a> o por correo a
+      <a href="mailto:hola@menorprecio.com.ar">hola@menorprecio.com.ar</a>.
+    </p>
+  </section>
+</article>
+{% endblock %}

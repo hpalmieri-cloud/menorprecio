@@ -30,9 +30,12 @@
   <meta name="twitter:image" content="https://menorprecio.com.ar/assets/og-image.png">
   <meta name="theme-color" content="#12496b">
   <meta name="mp-version" content="{{ version }}">
+  {% if noindex %}
+  <meta name="robots" content="noindex, nofollow">
+  {% endif %}
   <link rel="icon" href="/assets/favicon.svg">
   <link rel="stylesheet" href="/assets/style.css?v={{ version }}">
-  {% if adsense %}
+  {% if adsense and not sin_adsense %}
   <meta name="google-adsense-account" content="{{ adsense }}">
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={{ adsense }}" crossorigin="anonymous"></script>
   {% endif %}
@@ -50,6 +53,7 @@
         <a href="/precios/">Categorías</a>
         <a href="/ofertas/" class="nav-pill nav-pill-ofertas">Ofertas</a>
         <a href="/estadisticas/" class="nav-pill nav-pill-stats">Estadísticas</a>
+        <a href="/guias/">Guías</a>
         <a href="/precios/como-funciona/">Cómo funciona</a>
       </nav>
       <div class="zona" role="search">
@@ -106,8 +110,10 @@
         <a href="/ofertas/">Ofertas y folletos</a>
         <a href="/precios/zona/">Precios por zona</a>
         <a href="/estadisticas/">Estadísticas y datos abiertos</a>
+        <a href="/guias/">Guías para ahorrar</a>
         <a href="/precios/como-funciona/">Cómo funciona</a>
         <a href="/privacidad">Privacidad</a>
+        <a href="/terminos">Términos</a>
         <a href="/contacto">Contacto</a>
       </nav>
     </div>

@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+
+{% block head %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Inicio",
+      "item": "https://menorprecio.com.ar/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Guías para ahorrar",
+      "item": "https://menorprecio.com.ar/guias/"
+    }
+  ]
+}
+</script>
+{% endblock %}
+
+{% block contenido %}
+<nav class="migas contenedor" aria-label="Ruta">
+  <a href="/">Inicio</a> › Guías para ahorrar
+</nav>
+
+<article class="contenedor ficha">
+  <header class="ficha-cabecera">
+    <h1>Guías prácticas para ahorrar en el supermercado</h1>
+    <p class="ficha-meta">
+      Artículos originales basados en datos reales del relevamiento diario SEPA y la normativa de consumo de Argentina:
+      promociones, cortes de carne, precio por kilo, derechos en caja y electrodomésticos.
+    </p>
+  </header>
+
+  <section class="bloque" aria-label="Listado de guías">
+    <div class="grilla-guias">
+      {% for g in guias %}
+      <article class="tarjeta-guia">
+        <div class="guia-meta-top">
+          <span class="badge-formato">{{ g.etiqueta }}</span>
+          <span class="descarga-meta">{{ g.lectura }}</span>
+        </div>
+        <h2><a href="/guias/{{ g.slug }}/">{{ g.titulo }}</a></h2>
+        <p>{{ g.resumen }}</p>
+        <a class="guia-leer-mas" href="/guias/{{ g.slug }}/">Leer guía completa →</a>
+      </article>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="bloque texto">
+    <h2>Herramientas complementarias de Menor Precio</h2>
+    <p>
+      Cada guía está pensada para aplicarse directamente en las herramientas gratuitas del sitio:
+      podés buscar cualquier producto por nombre o código de barras desde la <a href="/">portada</a>,
+      comparar promociones activas y folletos en <a href="/ofertas/">Ofertas y folletos</a>,
+      revisar precios en tu localidad en <a href="/precios/zona/">Precios por zona</a> o descargar
+      los indicadores diarios en <a href="/estadisticas/">Estadísticas y datos abiertos</a>.
+    </p>
+  </section>
+</article>
+{% endblock %}

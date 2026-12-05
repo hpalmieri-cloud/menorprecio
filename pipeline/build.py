@@ -23,6 +23,7 @@ from config import (
     SITE,
 )
 from estadisticas import generar_estadisticas
+from guias import GUIAS, TEXTOS_CATEGORIA
 from ofertas import TIENDAS_ELECTRO, generar_ofertas
 from ubicaciones import (
     PROVINCIAS,
@@ -694,6 +695,8 @@ def main() -> None:
         categorias=categorias_ctx,
         destacados=destacados,
         brecha_promedio=f"{brecha:.0f}",
+        guias_destacadas=GUIAS[:4],
+        total_guias=len(GUIAS),
     ), encoding="utf-8")
 
     # --- categorías ---
@@ -728,6 +731,7 @@ def main() -> None:
             unidad_conteo=c["unidad_conteo"],
             es_carne_fresca=es_cf,
             tiendas_electro=TIENDAS_ELECTRO if c["slug"] == "electro" else [],
+            guia_rubro=TEXTOS_CATEGORIA.get(c["slug"]),
             productos=filas,
         ), encoding="utf-8")
 
@@ -751,18 +755,48 @@ def main() -> None:
                         "qué no podemos garantizar.",
         ), encoding="utf-8")
 
-    for nombre, archivo, ruta, titulo, desc in [
+    # --- guías editoriales (/guias/ y /guias/<slug>/) ---
+    guias_dir = DIST / "guias"
+    guias_dir.mkdir(parents=True, exist_ok=True)
+    (guias_dir / "index.html").write_text(env.get_template("guias.html").render(
+        **ctx_base,
+        ruta="/guias/",
+        titulo="Guías prácticas para ahorrar en el supermercado — Menor Precio",
+        descripcion=(
+            "Guías originales para consumidores en Argentina: cómo calcular promos 2do al 50% y 3x2, "
+            "cortes de carne por kilo, reclamos en caja, reduflación, electrodomésticos y SEPA."
+        ),
+        guias=GUIAS,
+    ), encoding="utf-8")
+
+    for i, g in enumerate(GUIAS):
+        g_dir = guias_dir / g["slug"]
+        g_dir.mkdir(parents=True, exist_ok=True)
+        relacionadas = [GUIAS[(i + offset) % len(GUIAS)] for offset in (1, 2, 3)]
+        (g_dir / "index.html").write_text(env.get_template("guia.html").render(
+            **ctx_base,
+            ruta=f"/guias/{g['slug']}/",
+            titulo=f"{g['titulo']} — Menor Precio",
+            descripcion=g["descripcion"],
+            guia=g,
+            relacionadas=relacionadas,
+            fecha_iso=fecha.isoformat(),
+        ), encoding="utf-8")
+
+    for nombre, archivo, ruta, titulo, desc, extra in [
         ("privacidad", "privacidad.html", "/privacidad", "Política de privacidad — Menor Precio",
-         "Qué datos usa Menor Precio y cómo se gestionan cookies y publicidad."),
+         "Qué datos usa Menor Precio y cómo se gestionan cookies, analítica y publicidad.", {}),
+        ("terminos", "terminos.html", "/terminos", "Términos y condiciones — Menor Precio",
+         "Condiciones de uso, origen de los datos SEPA, licencias y alcance informativo de Menor Precio.", {}),
         ("contacto", "contacto.html", "/contacto", "Contacto — Menor Precio",
-         "Escribinos por precios mal informados, productos faltantes o cadenas ausentes."),
+         "Escribinos por precios mal informados, productos faltantes o cadenas ausentes.", {}),
         ("baja", "baja.html", "/baja", "Baja de correos — Menor Precio",
-         "Solicitá la baja de correos y comunicaciones de Menor Precio."),
+         "Solicitá la baja de correos y comunicaciones de Menor Precio.", {"sin_adsense": True, "noindex": True}),
         ("404", "404.html", "/404", "Página no encontrada — Menor Precio",
-         "El producto o página solicitada no existe."),
+         "El producto o página solicitada no existe.", {"sin_adsense": True, "noindex": True}),
     ]:
         (DIST / archivo).write_text(env.get_template(f"{nombre}.html").render(
-            **ctx_base, ruta=ruta, titulo=titulo, descripcion=desc,
+            **ctx_base, ruta=ruta, titulo=titulo, descripcion=desc, **extra,
         ), encoding="utf-8")
 
     # --- fichas de producto ---
@@ -1034,8 +1068,9 @@ def main() -> None:
         encoding="utf-8",
     )
 
-    urls = ["/", "/precios/", "/ofertas/", "/estadisticas/", "/precios/zona/", "/precios/como-funciona/",
-            "/privacidad", "/contacto"]
+    urls = ["/", "/precios/", "/ofertas/", "/estadisticas/", "/guias/", "/precios/zona/",
+            "/precios/como-funciona/", "/privacidad", "/terminos", "/contacto"]
+    urls += [f"/guias/{g['slug']}/" for g in GUIAS]
     urls += [f"/precios/{c['slug']}/" for c in categorias_ctx]
     urls += [f"/precios/zona/{p['slug']}/" for p in prov_ctx]
     urls += [f"/precios/producto/{e}/" for e in eans_escritos]

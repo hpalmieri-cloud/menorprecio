@@ -86,5 +86,15 @@
     Se listan los {{ productos|length }} {{ unidad_conteo }} más disponibles de la categoría.
     Usá el <a href="/">buscador</a> para encontrar cualquier otro.
   </p>
+
+  {% if guia_rubro %}
+  <aside class="rubro-guia" aria-label="{{ guia_rubro.titulo }}">
+    <h2>{{ guia_rubro.titulo }}</h2>
+    <p>{{ guia_rubro.texto }}</p>
+    <p class="rubro-guia-link">
+      Guía recomendada: <a href="/guias/{{ guia_rubro.guia_slug }}/">{{ guia_rubro.guia_titulo }} →</a>
+    </p>
+  </aside>
+  {% endif %}
 </section>
 {% endblock %}

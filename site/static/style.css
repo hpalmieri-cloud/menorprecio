@@ -1622,6 +1622,200 @@ body.con-zona .solo-zona { display: inline; }
   .mpv-search-row { grid-template-columns: 1fr; }
 }
 
+/* ---------- guías editoriales y portada ampliada ---------- */
+.grilla-guias {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: .75rem;
+}
+.grilla-guias-rel {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.tarjeta-guia {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  padding: 1.1rem 1.2rem;
+  background: #fff;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  transition: border-color .15s, box-shadow .15s, transform .15s;
+}
+.tarjeta-guia:hover {
+  border-color: var(--azul);
+  box-shadow: 0 6px 20px rgba(18, 73, 107, .08);
+  transform: translateY(-2px);
+}
+.guia-meta-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .4rem;
+}
+.tarjeta-guia h2,
+.tarjeta-guia h3 {
+  margin: .1rem 0 0;
+  font-size: 1.04rem;
+  line-height: 1.32;
+}
+.tarjeta-guia h2 a,
+.tarjeta-guia h3 a {
+  color: var(--tinta);
+  text-decoration: none;
+}
+.tarjeta-guia h2 a:hover,
+.tarjeta-guia h3 a:hover {
+  color: var(--azul);
+  text-decoration: underline;
+}
+.tarjeta-guia p {
+  margin: 0;
+  font-size: .88rem;
+  line-height: 1.5;
+  color: var(--tinta-suave);
+  flex: 1;
+}
+.guia-leer-mas {
+  margin-top: .35rem;
+  font-size: .86rem;
+  font-weight: 650;
+  color: var(--azul);
+  text-decoration: none;
+}
+.guia-leer-mas:hover { text-decoration: underline; }
+
+.guia-articulo {
+  max-width: 820px;
+}
+.guia-cuerpo h2 {
+  margin-top: 1.7rem;
+  margin-bottom: .55rem;
+  font-size: 1.22rem;
+}
+.guia-cuerpo p {
+  font-size: .98rem;
+  line-height: 1.68;
+  margin-bottom: .95rem;
+}
+.guia-cuerpo ul,
+.guia-cuerpo ol {
+  font-size: .96rem;
+  line-height: 1.62;
+  margin-bottom: 1rem;
+}
+.guia-cuerpo li { margin-bottom: .5rem; }
+.guia-cuerpo .tabla th,
+.guia-cuerpo .tabla td {
+  white-space: normal;
+  vertical-align: top;
+}
+.guia-cuerpo .tabla td.num,
+.guia-cuerpo .tabla th.num {
+  white-space: nowrap;
+}
+.guia-callout {
+  background: var(--azul-claro);
+  border: 1px solid #c5dce9;
+  border-left: 4px solid var(--azul);
+  border-radius: var(--radio);
+  padding: .9rem 1.1rem;
+  margin: 1.25rem 0;
+  font-size: .93rem;
+  line-height: 1.55;
+}
+.guia-cta-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding: 1.15rem 1.3rem;
+  background: #f0fdf4;
+  border: 1px solid #b7e4cc;
+  border-left: 4px solid var(--verde);
+  border-radius: var(--radio);
+}
+
+.home-editorial {
+  background: var(--fondo-alt);
+  border-top: 1px solid var(--borde);
+  border-bottom: 1px solid var(--borde);
+}
+.home-metodologia h2 { margin-bottom: .55rem; }
+.home-bajada-editorial {
+  max-width: 48rem;
+  font-size: .96rem;
+  line-height: 1.6;
+  color: var(--tinta-suave);
+  margin: 0 0 1.25rem;
+}
+.home-pilares {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.pilar-card {
+  display: flex;
+  flex-direction: column;
+  gap: .45rem;
+  padding: 1.1rem 1.2rem;
+  background: #fff;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+}
+.pilar-card h3 {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--tinta);
+}
+.pilar-card p {
+  margin: 0;
+  font-size: .88rem;
+  line-height: 1.55;
+  color: var(--tinta-suave);
+  flex: 1;
+}
+.pilar-card a {
+  margin-top: .35rem;
+  font-size: .86rem;
+  font-weight: 650;
+  color: var(--azul);
+  text-decoration: none;
+}
+.pilar-card a:hover { text-decoration: underline; }
+
+.rubro-guia {
+  margin: 1.6rem 0 .6rem;
+  padding: 1.15rem 1.3rem;
+  background: var(--fondo-alt);
+  border: 1px solid var(--borde);
+  border-left: 4px solid var(--azul);
+  border-radius: var(--radio);
+}
+.rubro-guia h2 {
+  margin: 0 0 .45rem;
+  font-size: 1.06rem;
+}
+.rubro-guia p {
+  margin: 0 0 .55rem;
+  font-size: .92rem;
+  line-height: 1.58;
+  color: var(--tinta);
+}
+.rubro-guia-link {
+  margin-bottom: 0 !important;
+  font-size: .88rem !important;
+  font-weight: 600;
+}
+
+@media (max-width: 780px) {
+  .home-pilares,
+  .grilla-guias,
+  .grilla-guias-rel { grid-template-columns: 1fr; }
+}
+
 @media print {
   .cabecera, .pie-nav, .migas, .no-print, .zona-aviso {
     display: none !important;

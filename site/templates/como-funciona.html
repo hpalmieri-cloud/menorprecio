@@ -4,52 +4,77 @@
 <article class="contenedor ficha" style="max-width: 760px">
   <header class="ficha-cabecera">
     <h1>Cómo funciona Menor Precio</h1>
+    <p class="ficha-meta">
+      Metodología, fuentes de datos, alcance de las comparaciones y transparencia sobre nuestro proyecto independiente.
+    </p>
   </header>
 
   <section class="bloque texto">
-    <h2>De dónde salen los precios</h2>
+    <h2>Quiénes somos</h2>
     <p>
-      Todos los precios provienen del <strong>SEPA (Precios Claros)</strong>, el
-      sistema de la Secretaría de Comercio de la Nación. Por ley, los grandes
-      comercios minoristas y mayoristas informan a diario el precio de cada
-      producto en cada uno de sus locales. Es dato público, no una estimación
-      nuestra.
+      <strong>Menor Precio</strong> es un proyecto independiente desarrollado en Argentina con un objetivo concreto:
+      hacer más transparente y fácil la comparación de precios de supermercados para las familias, periodistas y
+      consumidores de todo el país. No tenemos vínculo comercial ni institucional con el Estado Nacional ni con las
+      cadenas relevadas, y ningún comercio paga para aparecer primero.
     </p>
     <p>
-      Descargamos ese volcado una vez al día, lo procesamos y publicamos el
-      resultado. No consultamos a los supermercados ni completamos precios a
-      mano.
+      El mantenimiento de servidores, procesamiento diario de datos y publicación gratuita de nuestras
+      <a href="/estadisticas/">estadísticas abiertas</a> y <a href="/guias/">guías para el consumidor</a> se financia
+      mediante publicidad digital (Google AdSense), manteniendo siempre intacto el orden objetivo de los precios de menor a mayor.
     </p>
 
-    <h2>Qué significa cada número</h2>
+    <h2>De dónde salen los precios</h2>
+    <p>
+      Menor Precio integra dos fuentes claramente diferenciadas para ofrecer el panorama más completo posible:
+    </p>
     <ul class="lista-util">
-      <li><strong>Más barato:</strong> el menor precio de lista registrado entre todas las sucursales relevadas.</li>
-      <li><strong>Mediana:</strong> el valor del medio. Es más representativo que el promedio cuando hay locales con precios atípicos.</li>
-      <li><strong>Promo:</strong> precio promocional informado por el comercio. Puede exigir tarjeta bancaria, programa de fidelidad o compra mínima; la leyenda exacta la define el comercio.</li>
-      <li><strong>Por cadena:</strong> el rango dentro de una misma cadena. No todas las sucursales cobran igual.</li>
+      <li>
+        <strong>Relevamiento diario SEPA (Precios Claros):</strong> es la base de nuestras fichas por producto,
+        comparación por localidad, cortes de carne fresca por kilo y estadísticas descargables. Proviene del sistema
+        oficial de la Secretaría de Comercio de la Nación, al que los grandes comercios minoristas y mayoristas
+        informan a diario el precio de cada producto en cada sucursal.
+      </li>
+      <li>
+        <strong>Ofertas online y folletos vigentes (<a href="/ofertas/">/ofertas/</a>):</strong> como varias cadenas no
+        informan todas sus promociones en el volcado SEPA, en la sección de Ofertas sumamos un buscador paralelo en vivo
+        sobre tiendas online oficiales, folletos PDF vigentes y enlaces directos a catálogos de supermercados y tiendas de
+        electrodomésticos (Frávega, Naldo y Cetrogar).
+      </li>
+    </ul>
+
+    <h2>Qué significa cada número y cómo depuramos los datos</h2>
+    <ul class="lista-util">
+      <li><strong>Más barato:</strong> el menor precio de lista registrado entre todas las sucursales relevadas tras aplicar controles de sanidad.</li>
+      <li><strong>Mediana:</strong> el valor del medio cuando se ordenan todas las sucursales. Es más representativo que el promedio cuando hay locales con precios atípicos.</li>
+      <li><strong>Depuración de errores:</strong> descartamos automáticamente valores extremos incongruentes (por ejemplo, precios cargados por bulto cerrado en lugar de unidad suelta) y excluimos estaciones de servicio de los rankings estadísticos de supermercados.</li>
+      <li><strong>Promo:</strong> precio promocional informado por el comercio. Puede exigir compra mínima (ej. 2da al 50% o 3×2), tarjeta bancaria o programa de fidelidad; la condición exacta figura siempre en la leyenda.</li>
+      <li><strong>Por cadena y por zona:</strong> mostramos el rango dentro de una misma cadena y permitimos filtrar por localidad porque un mismo supermercado no siempre cobra igual en todas sus sucursales.</li>
     </ul>
 
     <h2>Qué no podemos garantizar</h2>
     <p>
-      El precio publicado es el que el comercio informó al SEPA. Puede no
-      coincidir con la góndola por errores de carga, demoras de actualización o
-      faltantes de stock. Antes de comprar, verificá en el local. Si encontrás
-      una diferencia, podés reclamar al 0800-666-1518 del SEPA.
+      El precio publicado corresponde al último dato informado al SEPA o publicado en el catálogo online del comercio.
+      Puede diferir en góndola por cambios intradiarios, errores de carga o faltantes de stock. Antes de comprar,
+      verificá siempre el cartel en el local. Si encontrás una diferencia entre el cartel de góndola y lo que te quieren
+      cobrar en caja, consultá nuestra guía sobre <a href="/guias/reclamo-diferencia-precio-gondola-caja/">tus derechos y cómo reclamar</a>
+      o llamá al <strong>0800-666-1518</strong> del SEPA.
     </p>
 
-    <h2>Por qué no mostramos fotos</h2>
+    <h2>Imágenes y marcas</h2>
     <p>
-      El volcado oficial no incluye imágenes y las fotos de los comercios tienen
-      dueño. Preferimos no usar material ajeno: cada ficha se identifica por
-      nombre, marca y código EAN, que es lo que figura en el envase.
+      El volcado oficial del SEPA no incluye fotografías; por eso las fichas históricas de productos se identifican por
+      nombre, marca, presentación y código de barras EAN. En el buscador paralelo en vivo de <a href="/ofertas/">Ofertas y folletos</a>
+      se muestran referencias visuales de los catálogos públicos consultados junto al enlace directo a la tienda oficial.
+      Todas las marcas y logotipos pertenecen a sus respectivos titulares.
     </p>
 
-    <h2>Licencia</h2>
+    <h2>Licencia y contacto</h2>
     <p>
-      Los datos se publican bajo licencia
-      <a href="https://www.preciosclaros.gob.ar/terminos_y_condiciones.html" rel="nofollow noopener">CC BY 2.5 AR</a>.
-      Este sitio es independiente: no tiene vínculo con el Estado nacional ni
-      con las cadenas mencionadas.
+      Los datos base del SEPA se publican bajo licencia
+      <a href="https://www.preciosclaros.gob.ar/terminos_y_condiciones.html" rel="nofollow noopener">CC BY 2.5 AR</a>, y
+      nuestras tablas agregadas en <a href="/estadisticas/">/estadisticas/</a> se ofrecen bajo licencia abierta
+      <strong>CC BY 4.0</strong>. Si detectás un error o querés sugerir una mejora, escribinos desde
+      <a href="/contacto">Contacto</a> o a <a href="mailto:hola@menorprecio.com.ar">hola@menorprecio.com.ar</a>.
     </p>
   </section>
 </article>

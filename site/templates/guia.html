@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+
+{% block head %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Article",
+  "headline": {{ guia.titulo | tojson }},
+  "description": {{ guia.descripcion | tojson }},
+  "inLanguage": "es-AR",
+  "datePublished": "2026-12-05",
+  "dateModified": "{{ fecha_iso }}",
+  "author": {
+    "@type": "Organization",
+    "name": "Menor Precio",
+    "url": "https://menorprecio.com.ar/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Menor Precio",
+    "url": "https://menorprecio.com.ar/"
+  },
+  "mainEntityOfPage": "https://menorprecio.com.ar/guias/{{ guia.slug }}/"
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Inicio",
+      "item": "https://menorprecio.com.ar/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Guías",
+      "item": "https://menorprecio.com.ar/guias/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 3,
+      "name": {{ guia.titulo | tojson }},
+      "item": "https://menorprecio.com.ar/guias/{{ guia.slug }}/"
+    }
+  ]
+}
+</script>
+{% endblock %}
+
+{% block contenido %}
+<nav class="migas contenedor" aria-label="Ruta">
+  <a href="/">Inicio</a> › <a href="/guias/">Guías</a> › {{ guia.etiqueta }}
+</nav>
+
+<article class="contenedor ficha guia-articulo">
+  <header class="ficha-cabecera">
+    <div class="guia-meta-top" style="margin-bottom:.5rem;">
+      <span class="badge-formato">{{ guia.etiqueta }}</span>
+      <span class="descarga-meta">{{ guia.lectura }} · Actualizado el {{ fecha_larga }}</span>
+    </div>
+    <h1>{{ guia.titulo }}</h1>
+    <p class="ficha-meta">{{ guia.descripcion }}</p>
+  </header>
+
+  <section class="bloque texto guia-cuerpo">
+    {{ guia.contenido_html | safe }}
+  </section>
+
+  <section class="bloque guia-cta-box" aria-label="Aplicá esta guía">
+    <div>
+      <strong>Ponelo en práctica ahora</strong>
+      <p class="nota-campo" style="margin:.2rem 0 0;">
+        Compará precios reales actualizados todos los días en supermercados de todo el país.
+      </p>
+    </div>
+    <a class="btn-primario btn-verde" href="{{ guia.cta_url }}">{{ guia.cta_texto }} →</a>
+  </section>
+
+  <section class="bloque" aria-label="Otras guías recomendadas">
+    <h2>Seguí leyendo otras guías</h2>
+    <div class="grilla-guias grilla-guias-rel">
+      {% for rel in relacionadas %}
+      <article class="tarjeta-guia">
+        <div class="guia-meta-top">
+          <span class="badge-formato">{{ rel.etiqueta }}</span>
+          <span class="descarga-meta">{{ rel.lectura }}</span>
+        </div>
+        <h3><a href="/guias/{{ rel.slug }}/">{{ rel.titulo }}</a></h3>
+        <p>{{ rel.resumen }}</p>
+      </article>
+      {% endfor %}
+    </div>
+    <p class="nota-campo" style="margin-top:.85rem;">
+      <a href="/guias/">← Ver todas las guías para ahorrar</a>
+    </p>
+  </section>
+</article>
+{% endblock %}
