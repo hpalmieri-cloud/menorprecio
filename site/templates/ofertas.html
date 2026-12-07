@@ -272,7 +272,7 @@
 <script>
 (function () {
   "use strict";
-  var API_BASE = "https://ofertas.menorprecio.com.ar";
+  var API_BASE = "https://ofertas.menorprecio.com.ar/api/";
   var LIMITE_INICIAL = 12;
 
   var inpQ = document.getElementById("mpv-q");
@@ -439,7 +439,7 @@
       fresco: chkFresco.checked ? "1" : "0",
     });
 
-    fetch(API_BASE + "/api/buscar?" + params.toString())
+    fetch(API_BASE + "buscar?" + params.toString())
       .then(function (res) {
         if (!res.ok) throw new Error("HTTP " + res.status);
         return res.json();
@@ -457,7 +457,7 @@
   }
 
   function cargarFolletos() {
-    fetch(API_BASE + "/api/folletos")
+    fetch(API_BASE + "folletos")
       .then(function (res) { return res.ok ? res.json() : []; })
       .then(function (folletos) {
         if (!folletos || !folletos.length) {
