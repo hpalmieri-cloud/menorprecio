@@ -3,6 +3,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
+HISTORICO_DIR = DATA / "historico"
 RAW = DATA / "raw"
 CSV = RAW / "csv"
 DIST = ROOT / "dist"

@@ -9,6 +9,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import shutil
 import zipfile
 from datetime import date, datetime
 from pathlib import Path
@@ -17,11 +18,18 @@ import duckdb
 
 from config import (
     ESTACIONES_SERVICIO,
+    HISTORICO_DIR,
     PRECIOS_CORTES_PARQUET,
     PRECIOS_PARQUET,
     PRODUCTOS_PARQUET,
     RATIO_MAXIMO_MEDIANA,
     RATIO_MINIMO_MEDIANA,
+)
+from historico import (
+    actualizar_historico,
+    svg_brechas_categorias,
+    svg_evolucion_mensual,
+    svg_indice_provincias,
 )
 from ubicaciones import PROVINCIAS, iso_provincia, slug_provincia
 
@@ -68,6 +76,13 @@ def _fmt_ars(v: float | None) -> str:
     if v is None:
         return "—"
     return "$" + f"{v:,.0f}".replace(",", ".")
+
+
+def _fmt_pct_signed(v: float | None, decimales: int = 2) -> str:
+    if v is None:
+        return "—"
+    signo = "+" if v > 0 else ""
+    return f"{signo}{v:.{decimales}f}".replace(".", ",") + "%"
 
 
 def _fmt_tamano(n_bytes: int) -> str:
@@ -146,6 +161,14 @@ ARCHIVOS INCLUIDOS EN ESTE PAQUETE
 - canasta_productos_mas_relevados.csv
     Hasta 1.000 productos de consumo masivo con mayor cobertura en sucursales
     del pais (P5, mediana, P95, minimo, maximo y brecha) para seguimiento.
+- serie_mensual.csv / serie_mensual.json
+    Serie historica de cierres mensuales: indice encadenado (Base 100),
+    variacion mensual, acumulado ano calendario y acumulado 12 meses corridos.
+- serie_categorias_mensual.csv
+    Evolucion mensual por rubro (indice Base 100, variacion mensual y
+    acumulados).
+- cierres/cierre_YYYY-MM.json
+    Cierre mensual oficial congelado para cada mes cerrado.
 
 METODOLOGIA RESUMIDA
 --------------------
@@ -193,6 +216,7 @@ def generar_estadisticas(
     nombres_categoria: dict[str, str],
     base_url: str,
     destino: Path,
+    historico_dir: Path = HISTORICO_DIR,
 ) -> dict:
     """Calcula estadísticas públicas, escribe CSV/JSON/ZIP y devuelve contexto HTML."""
     destino.mkdir(parents=True, exist_ok=True)
@@ -784,11 +808,7 @@ def generar_estadisticas(
             "fuente": FUENTE_CORTO,
         })
 
-    con.execute("DROP TABLE IF EXISTS _stats_ref")
-    con.execute("DROP TABLE IF EXISTS _stats_prov_map")
-    con.execute("DROP TABLE IF EXISTS _stats_super_prod")
-
-    # 7. Armar panorama y escribir archivos públicos descargables
+    # 7. Armar panorama, actualizar histórico mensual y liberar tablas temporales
     panorama = {
         "fecha_relevamiento": fecha_iso,
         "fecha_larga": fecha_larga,
@@ -816,6 +836,22 @@ def generar_estadisticas(
         "pct_registros_con_promo": float(pct_promo_global or 0),
         "pct_registros_con_promo_fmt": _fmt_pct(pct_promo_global),
     }
+
+    hist_raw = actualizar_historico(
+        con=con,
+        historico_dir=historico_dir,
+        fecha=fecha,
+        panorama=panorama,
+        por_categoria=por_categoria,
+        por_provincia=por_provincia,
+        por_cadena=por_cadena,
+        nombres_categoria=nombres_categoria,
+        categorias_canasta=CATEGORIAS_CANASTA,
+    )
+
+    con.execute("DROP TABLE IF EXISTS _stats_ref")
+    con.execute("DROP TABLE IF EXISTS _stats_prov_map")
+    con.execute("DROP TABLE IF EXISTS _stats_super_prod")
 
     cita_prensa = (
         f"Fuente: Menor Precio (menorprecio.com.ar) sobre datos oficiales del "
@@ -904,6 +940,160 @@ def generar_estadisticas(
     )
     archivos_escritos.append(("canasta_productos_mas_relevados.csv", p_canasta, sz_canasta))
 
+    # 7b. Exportables históricos: serie mensual, serie por categoría, cierres mensuales y JSON
+    serie_cerrada = hist_raw["serie_cerrada"]
+    mes_en_curso = hist_raw["mes_en_curso"]
+    ultimo_cierre = hist_raw["ultimo_cierre"]
+
+    serie_mensual_csv = []
+    serie_categorias_csv = []
+    for c in serie_cerrada:
+        ng = c["nivel_general"]
+        pm = c["panorama_mes"]
+        serie_mensual_csv.append({
+            "periodo": c["periodo"],
+            "anio": c["anio"],
+            "mes": c["mes"],
+            "estado": "cerrado",
+            "dias_relevados": c["dias_relevados"],
+            "fecha_desde": c["fecha_desde"],
+            "fecha_hasta": c["fecha_hasta"],
+            "productos_emparejados": ng["productos_emparejados"] if ng["productos_emparejados"] is not None else "",
+            "indice_base_100": ng["indice_base_100"],
+            "var_mensual_pct": ng["var_mensual_pct"] if ng["var_mensual_pct"] is not None else "",
+            "acum_anio_calendario_pct": ng["acum_anio_calendario_pct"] if ng["acum_anio_calendario_pct"] is not None else "",
+            "acum_12m_corridos_pct": ng["acum_12m_corridos_pct"] if ng["acum_12m_corridos_pct"] is not None else "",
+            "acum_desde_inicio_pct": ng["acum_desde_inicio_pct"] if ng["acum_desde_inicio_pct"] is not None else "",
+            "brecha_p05_p95_mediana_pct": pm.get("brecha_p05_p95_mediana_pct") if pm.get("brecha_p05_p95_mediana_pct") is not None else "",
+            "ahorro_p05_vs_mediana_pct": pm.get("ahorro_p05_vs_mediana_pct") if pm.get("ahorro_p05_vs_mediana_pct") is not None else "",
+            "pct_registros_con_promo": pm.get("pct_registros_con_promo") if pm.get("pct_registros_con_promo") is not None else "",
+            "total_sucursales": pm.get("total_sucursales") or "",
+            "total_productos": pm.get("total_productos") or "",
+            "fuente": FUENTE_CORTO,
+        })
+        for cat in c["por_categoria"]:
+            serie_categorias_csv.append({
+                "periodo": c["periodo"],
+                "anio": c["anio"],
+                "mes": c["mes"],
+                "categoria_slug": cat["slug"],
+                "categoria": cat["nombre"],
+                "productos_emparejados": cat["productos_emparejados"] if cat["productos_emparejados"] is not None else "",
+                "indice_base_100": cat["indice_base_100"] if cat["indice_base_100"] is not None else "",
+                "var_mensual_pct": cat["var_mensual_pct"] if cat["var_mensual_pct"] is not None else "",
+                "acum_anio_calendario_pct": cat["acum_anio_calendario_pct"] if cat["acum_anio_calendario_pct"] is not None else "",
+                "acum_12m_corridos_pct": cat["acum_12m_corridos_pct"] if cat["acum_12m_corridos_pct"] is not None else "",
+                "brecha_p05_p95_mediana_pct": cat["brecha_p05_p95_mediana_pct"] if cat["brecha_p05_p95_mediana_pct"] is not None else "",
+                "fuente": FUENTE_CORTO,
+            })
+
+    if mes_en_curso:
+        serie_mensual_csv.append({
+            "periodo": mes_en_curso["periodo"],
+            "anio": mes_en_curso["anio"],
+            "mes": mes_en_curso["mes"],
+            "estado": "en_curso_provisorio",
+            "dias_relevados": mes_en_curso["dias_relevados"],
+            "fecha_desde": mes_en_curso["fecha_desde"],
+            "fecha_hasta": mes_en_curso["fecha_hasta"],
+            "productos_emparejados": mes_en_curso["productos_emparejados"] if mes_en_curso["productos_emparejados"] is not None else "",
+            "indice_base_100": mes_en_curso["indice_base_100"] if mes_en_curso["indice_base_100"] is not None else "",
+            "var_mensual_pct": mes_en_curso["var_mensual_pct"] if mes_en_curso["var_mensual_pct"] is not None else "",
+            "acum_anio_calendario_pct": mes_en_curso["acum_anio_calendario_pct"] if mes_en_curso["acum_anio_calendario_pct"] is not None else "",
+            "acum_12m_corridos_pct": mes_en_curso["acum_12m_corridos_pct"] if mes_en_curso["acum_12m_corridos_pct"] is not None else "",
+            "acum_desde_inicio_pct": mes_en_curso["acum_desde_inicio_pct"] if mes_en_curso["acum_desde_inicio_pct"] is not None else "",
+            "brecha_p05_p95_mediana_pct": mes_en_curso["brecha_mediana_pct"] if mes_en_curso["brecha_mediana_pct"] is not None else "",
+            "ahorro_p05_vs_mediana_pct": mes_en_curso["ahorro_mediano_pct"] if mes_en_curso["ahorro_mediano_pct"] is not None else "",
+            "pct_registros_con_promo": mes_en_curso["pct_con_promo"] if mes_en_curso["pct_con_promo"] is not None else "",
+            "total_sucursales": mes_en_curso["total_sucursales"] or "",
+            "total_productos": mes_en_curso["total_productos"] or "",
+            "fuente": FUENTE_CORTO,
+        })
+
+    p_serie_csv = destino / "serie_mensual.csv"
+    sz_serie_csv = _escribir_csv(
+        p_serie_csv,
+        [
+            "periodo", "anio", "mes", "estado", "dias_relevados", "fecha_desde", "fecha_hasta",
+            "productos_emparejados", "indice_base_100", "var_mensual_pct",
+            "acum_anio_calendario_pct", "acum_12m_corridos_pct", "acum_desde_inicio_pct",
+            "brecha_p05_p95_mediana_pct", "ahorro_p05_vs_mediana_pct", "pct_registros_con_promo",
+            "total_sucursales", "total_productos", "fuente",
+        ],
+        serie_mensual_csv,
+    )
+    archivos_escritos.append(("serie_mensual.csv", p_serie_csv, sz_serie_csv))
+
+    p_serie_cat_csv = destino / "serie_categorias_mensual.csv"
+    sz_serie_cat_csv = _escribir_csv(
+        p_serie_cat_csv,
+        [
+            "periodo", "anio", "mes", "categoria_slug", "categoria",
+            "productos_emparejados", "indice_base_100", "var_mensual_pct",
+            "acum_anio_calendario_pct", "acum_12m_corridos_pct",
+            "brecha_p05_p95_mediana_pct", "fuente",
+        ],
+        serie_categorias_csv,
+    )
+    archivos_escritos.append(("serie_categorias_mensual.csv", p_serie_cat_csv, sz_serie_cat_csv))
+
+    cierres_pub_dir = destino / "cierres"
+    if cierres_pub_dir.exists():
+        shutil.rmtree(cierres_pub_dir)
+    cierres_pub_dir.mkdir(parents=True, exist_ok=True)
+    for c in serie_cerrada:
+        src_c = historico_dir / "cierres" / f"{c['periodo']}.json"
+        if src_c.exists():
+            dst_c = cierres_pub_dir / f"cierre_{c['periodo']}.json"
+            shutil.copyfile(src_c, dst_c)
+            archivos_escritos.append((f"cierres/cierre_{c['periodo']}.json", dst_c, dst_c.stat().st_size))
+
+    serie_json_payload = {
+        "generado_en": datetime.now().isoformat(timespec="seconds"),
+        "fecha_ultimo_relevamiento": fecha_iso,
+        "fuente": FUENTE_CORTO,
+        "licencia_url": LICENCIA_URL,
+        "metodologia": {
+            "indice": "Media geométrica recortada P5-P95 (índice de Jevons recortado) encadenada Base 100",
+            "canasta_general": "12 rubros de consumo masivo de supermercados emparejados por EAN en meses consecutivos",
+            "acum_anio_calendario": "Variación desde diciembre del año calendario anterior",
+            "acum_12m_corridos": "Variación interanual frente al mismo mes del año anterior (12 meses corridos)",
+            "periodo_base": hist_raw["periodo_base"],
+        },
+        "resumen_actual": {
+            "meses_cerrados": hist_raw["meses_cerrados"],
+            "meses_con_variacion": hist_raw["meses_con_variacion"],
+            "ultimo_cierre": {
+                "periodo": ultimo_cierre["periodo"],
+                "etiqueta": ultimo_cierre["etiqueta"],
+                **ultimo_cierre["nivel_general"],
+            } if ultimo_cierre else None,
+            "mes_en_curso": mes_en_curso,
+        },
+        "resumen_anual": hist_raw["resumen_anual"],
+        "serie_mensual": [
+            {
+                "periodo": c["periodo"],
+                "anio": c["anio"],
+                "mes": c["mes"],
+                "etiqueta": c["etiqueta"],
+                "estado": c["estado"],
+                "dias_relevados": c["dias_relevados"],
+                "fecha_desde": c["fecha_desde"],
+                "fecha_hasta": c["fecha_hasta"],
+                **c["nivel_general"],
+                "brecha_p05_p95_mediana_pct": c["panorama_mes"].get("brecha_p05_p95_mediana_pct"),
+                "archivo_cierre": f"/datos/estadisticas/cierres/cierre_{c['periodo']}.json",
+            }
+            for c in serie_cerrada
+        ],
+        "por_categoria_actual": ultimo_cierre["por_categoria"] if ultimo_cierre else [],
+    }
+    p_serie_json = destino / "serie_mensual.json"
+    serie_json_bytes = json.dumps(serie_json_payload, ensure_ascii=False, indent=2).encode("utf-8")
+    p_serie_json.write_bytes(serie_json_bytes)
+    archivos_escritos.append(("serie_mensual.json", p_serie_json, len(serie_json_bytes)))
+
     resumen_payload = {
         "fecha_relevamiento": fecha_iso,
         "fecha_larga": fecha_larga,
@@ -965,6 +1155,10 @@ def generar_estadisticas(
             {k: v for k, v in b.items() if not k.endswith("_fmt") and k != "ruta"}
             for b in top_brechas[:50]
         ],
+        "evolucion_mensual": serie_json_payload["resumen_actual"] | {
+            "resumen_anual": hist_raw["resumen_anual"],
+            "serie_url": f"{base_url}/datos/estadisticas/serie_mensual.json",
+        },
     }
     p_json = destino / "resumen.json"
     json_bytes = json.dumps(resumen_payload, ensure_ascii=False, indent=2).encode("utf-8")
@@ -984,14 +1178,34 @@ def generar_estadisticas(
 
     descargas = [
         {
-            "titulo": "Paquete completo (todos los CSV + JSON + metodología)",
-            "descripcion": "Ideal para prensa, ONGs, economistas y centros de estudio. Incluye todos los datasets y el archivo de licencia y fuentes.",
+            "titulo": "Paquete completo (todos los CSV + JSON + cierres + metodología)",
+            "descripcion": "Ideal para prensa, ONGs, economistas y centros de estudio. Incluye todos los datasets diarios, series mensuales, cierres y licencia.",
             "archivo": "menorprecio_estadisticas_completo.zip",
             "url": "/datos/estadisticas/menorprecio_estadisticas_completo.zip",
             "formato": "ZIP",
             "tamano": _fmt_tamano(sz_zip),
-            "filas": "7 archivos",
+            "filas": f"{len(archivos_escritos)} archivos",
             "destacado": True,
+        },
+        {
+            "titulo": "Serie histórica mensual (cierres y acumulados)",
+            "descripcion": "Índice encadenado Base 100, variación mensual, acumulado año calendario y acumulado 12 meses corridos (incluye corte provisorio del mes en curso).",
+            "archivo": "serie_mensual.csv",
+            "url": "/datos/estadisticas/serie_mensual.csv",
+            "formato": "CSV (Excel)",
+            "tamano": _fmt_tamano(sz_serie_csv),
+            "filas": f"{len(serie_mensual_csv)} períodos",
+            "destacado": False,
+        },
+        {
+            "titulo": "Evolución mensual por categoría",
+            "descripcion": "Índice Base 100, variación mensual y acumulados año calendario y 12 meses corridos para cada rubro.",
+            "archivo": "serie_categorias_mensual.csv",
+            "url": "/datos/estadisticas/serie_categorias_mensual.csv",
+            "formato": "CSV (Excel)",
+            "tamano": _fmt_tamano(sz_serie_cat_csv),
+            "filas": f"{len(serie_categorias_csv)} registros",
+            "destacado": False,
         },
         {
             "titulo": "Resumen por categoría",
@@ -1044,8 +1258,18 @@ def generar_estadisticas(
             "destacado": False,
         },
         {
+            "titulo": "Serie mensual en JSON",
+            "descripcion": "Cierres mensuales, acumulados anuales e interanuales y resumen por categoría en formato abierto.",
+            "archivo": "serie_mensual.json",
+            "url": "/datos/estadisticas/serie_mensual.json",
+            "formato": "JSON",
+            "tamano": _fmt_tamano(len(serie_json_bytes)),
+            "filas": "API estática",
+            "destacado": False,
+        },
+        {
             "titulo": "Resumen estructurado para desarrolladores",
-            "descripcion": "Métricas completas, metadatos de fuentes y rankings en formato abierto con acceso CORS habilitado.",
+            "descripcion": "Métricas completas del relevamiento del día, metadatos de fuentes y rankings en formato abierto con acceso CORS habilitado.",
             "archivo": "resumen.json",
             "url": "/datos/estadisticas/resumen.json",
             "formato": "JSON",
@@ -1055,22 +1279,27 @@ def generar_estadisticas(
         },
     ]
 
+    fecha_inicio_cov = serie_cerrada[0]["fecha_desde"] if serie_cerrada else (
+        mes_en_curso["fecha_desde"] if mes_en_curso else fecha_iso
+    )
+    temporal_cov = f"{fecha_inicio_cov}/{fecha_iso}" if fecha_inicio_cov != fecha_iso else fecha_iso
+
     dataset_jsonld = json.dumps({
         "@context": "https://schema.org",
         "@type": "Dataset",
         "name": f"Estadísticas de precios de supermercados en Argentina — {fecha_larga}",
         "description": (
             f"Datos estadísticos abiertos y descargables sobre dispersión de precios, "
-            f"rubros, provincias y cadenas de supermercados en Argentina ({panorama['total_productos_fmt']} "
-            f"productos en {panorama['total_sucursales_fmt']} sucursales). Elaboración propia de "
-            f"Menor Precio sobre datos oficiales del SEPA — Precios Claros."
+            f"cierres mensuales, acumulados, rubros, provincias y cadenas de supermercados en Argentina "
+            f"({panorama['total_productos_fmt']} productos en {panorama['total_sucursales_fmt']} sucursales). "
+            f"Elaboración propia de Menor Precio sobre datos oficiales del SEPA — Precios Claros."
         ),
         "url": f"{base_url}/estadisticas/",
         "license": LICENCIA_URL,
         "isAccessibleForFree": True,
         "inLanguage": "es-AR",
         "dateModified": fecha_iso,
-        "temporalCoverage": fecha_iso,
+        "temporalCoverage": temporal_cov,
         "spatialCoverage": {"@type": "Place", "name": "Argentina"},
         "creator": {"@type": "Organization", "name": "Menor Precio", "url": base_url},
         "isBasedOn": {
@@ -1082,6 +1311,12 @@ def generar_estadisticas(
         "distribution": [
             {"@type": "DataDownload", "encodingFormat": "application/zip",
              "contentUrl": f"{base_url}/datos/estadisticas/menorprecio_estadisticas_completo.zip"},
+            {"@type": "DataDownload", "encodingFormat": "text/csv",
+             "contentUrl": f"{base_url}/datos/estadisticas/serie_mensual.csv"},
+            {"@type": "DataDownload", "encodingFormat": "text/csv",
+             "contentUrl": f"{base_url}/datos/estadisticas/serie_categorias_mensual.csv"},
+            {"@type": "DataDownload", "encodingFormat": "application/json",
+             "contentUrl": f"{base_url}/datos/estadisticas/serie_mensual.json"},
             {"@type": "DataDownload", "encodingFormat": "text/csv",
              "contentUrl": f"{base_url}/datos/estadisticas/estadisticas_categorias.csv"},
             {"@type": "DataDownload", "encodingFormat": "text/csv",
@@ -1103,8 +1338,203 @@ def generar_estadisticas(
         if not c["es_estacion_servicio"] and c["productos_comparados"] >= 200
     ]
 
+    # 8. Contexto visual de evolución mensual, cierres y gráficos SVG
+    filas_mensuales = []
+    if mes_en_curso:
+        filas_mensuales.append({
+            "periodo": mes_en_curso["periodo"],
+            "etiqueta": mes_en_curso["etiqueta"],
+            "es_en_curso": True,
+            "estado_label": "En curso · provisorio",
+            "dias_relevados": mes_en_curso["dias_relevados"],
+            "productos_emparejados_fmt": (
+                _fmt_entero(mes_en_curso["productos_emparejados"])
+                if mes_en_curso["productos_emparejados"] is not None else "—"
+            ),
+            "indice_fmt": _fmt_num(mes_en_curso["indice_base_100"], 2),
+            "var_mensual": mes_en_curso["var_mensual_pct"],
+            "var_mensual_fmt": _fmt_pct_signed(mes_en_curso["var_mensual_pct"], 2),
+            "acum_anio_calendario": mes_en_curso["acum_anio_calendario_pct"],
+            "acum_anio_calendario_fmt": _fmt_pct_signed(mes_en_curso["acum_anio_calendario_pct"], 2),
+            "acum_12m_corridos": mes_en_curso["acum_12m_corridos_pct"],
+            "acum_12m_corridos_fmt": _fmt_pct_signed(mes_en_curso["acum_12m_corridos_pct"], 2),
+            "acum_desde_inicio_fmt": _fmt_pct_signed(mes_en_curso["acum_desde_inicio_pct"], 2),
+            "brecha_fmt": _fmt_pct(mes_en_curso["brecha_mediana_pct"], 1),
+            "url_cierre": "",
+        })
+
+    for c in reversed(serie_cerrada):
+        ng = c["nivel_general"]
+        pm = c["panorama_mes"]
+        filas_mensuales.append({
+            "periodo": c["periodo"],
+            "etiqueta": c["etiqueta"],
+            "es_en_curso": False,
+            "estado_label": "Cerrado",
+            "dias_relevados": c["dias_relevados"],
+            "productos_emparejados_fmt": (
+                _fmt_entero(ng["productos_emparejados"])
+                if ng["productos_emparejados"] is not None else "—"
+            ),
+            "indice_fmt": _fmt_num(ng["indice_base_100"], 2),
+            "var_mensual": ng["var_mensual_pct"],
+            "var_mensual_fmt": _fmt_pct_signed(ng["var_mensual_pct"], 2),
+            "acum_anio_calendario": ng["acum_anio_calendario_pct"],
+            "acum_anio_calendario_fmt": _fmt_pct_signed(ng["acum_anio_calendario_pct"], 2),
+            "acum_12m_corridos": ng["acum_12m_corridos_pct"],
+            "acum_12m_corridos_fmt": _fmt_pct_signed(ng["acum_12m_corridos_pct"], 2),
+            "acum_desde_inicio_fmt": _fmt_pct_signed(ng["acum_desde_inicio_pct"], 2),
+            "brecha_fmt": _fmt_pct(pm.get("brecha_p05_p95_mediana_pct"), 1),
+            "url_cierre": f"/datos/estadisticas/cierres/cierre_{c['periodo']}.json",
+        })
+
+    resumen_anual_fmt = [
+        {
+            "anio": a["anio"],
+            "meses_cerrados": a["meses_cerrados"],
+            "hasta_periodo": a["hasta_periodo"],
+            "estado": a["estado"],
+            "acum_anio_calendario": a["acum_anio_calendario_pct"],
+            "acum_anio_calendario_fmt": _fmt_pct_signed(a["acum_anio_calendario_pct"], 2),
+            "acum_desde_inicio_fmt": _fmt_pct_signed(a["acum_desde_inicio_pct"], 2),
+            "brecha_fmt": _fmt_pct(a["brecha_mediana_pct"], 1),
+        }
+        for a in hist_raw["resumen_anual"]
+    ]
+
+    evolucion_categorias_fmt = []
+    if ultimo_cierre and hist_raw["meses_con_variacion"] >= 1:
+        for cat in ultimo_cierre["por_categoria"]:
+            if cat.get("indice_base_100") is None and cat.get("var_mensual_pct") is None:
+                continue
+            evolucion_categorias_fmt.append({
+                "slug": cat["slug"],
+                "nombre": cat["nombre"],
+                "productos_emparejados_fmt": (
+                    _fmt_entero(cat["productos_emparejados"])
+                    if cat["productos_emparejados"] is not None else "—"
+                ),
+                "indice_fmt": _fmt_num(cat["indice_base_100"], 2),
+                "var_mensual": cat["var_mensual_pct"],
+                "var_mensual_fmt": _fmt_pct_signed(cat["var_mensual_pct"], 2),
+                "acum_anio_calendario": cat["acum_anio_calendario_pct"],
+                "acum_anio_calendario_fmt": _fmt_pct_signed(cat["acum_anio_calendario_pct"], 2),
+                "acum_12m_corridos": cat["acum_12m_corridos_pct"],
+                "acum_12m_corridos_fmt": _fmt_pct_signed(cat["acum_12m_corridos_pct"], 2),
+                "brecha_fmt": _fmt_pct(cat["brecha_p05_p95_mediana_pct"], 1),
+            })
+        evolucion_categorias_fmt.sort(
+            key=lambda r: (
+                -(r["var_mensual"] if r["var_mensual"] is not None else -9999.0),
+                r["nombre"],
+            )
+        )
+
+    # Tarjetas KPI de evolución
+    if ultimo_cierre:
+        ng_u = ultimo_cierre["nivel_general"]
+        if ng_u["var_mensual_pct"] is not None:
+            kpi_ultimo = {
+                "valor": _fmt_pct_signed(ng_u["var_mensual_pct"], 2),
+                "detalle": f"{ultimo_cierre['etiqueta']} · Índice {_fmt_num(ng_u['indice_base_100'], 2)}",
+                "clase": "var-sube" if ng_u["var_mensual_pct"] > 0 else ("var-baja" if ng_u["var_mensual_pct"] < 0 else ""),
+            }
+        else:
+            kpi_ultimo = {
+                "valor": "Base 100",
+                "detalle": f"{ultimo_cierre['etiqueta']} ({ultimo_cierre['dias_relevados']} días cerrados)",
+                "clase": "",
+            }
+
+        if ng_u["acum_anio_calendario_pct"] is not None:
+            kpi_anio = {
+                "valor": _fmt_pct_signed(ng_u["acum_anio_calendario_pct"], 2),
+                "detalle": f"Año {ultimo_cierre['anio']} (desde dic. {ultimo_cierre['anio'] - 1})",
+                "clase": "var-sube" if ng_u["acum_anio_calendario_pct"] > 0 else ("var-baja" if ng_u["acum_anio_calendario_pct"] < 0 else ""),
+            }
+        else:
+            kpi_anio = {
+                "valor": "—",
+                "detalle": f"Arranca en enero {ultimo_cierre['anio'] + 1} (contra cierre dic. {ultimo_cierre['anio']})",
+                "clase": "",
+            }
+
+        if ng_u["acum_12m_corridos_pct"] is not None:
+            kpi_12m = {
+                "valor": _fmt_pct_signed(ng_u["acum_12m_corridos_pct"], 2),
+                "detalle": f"Interanual a {ultimo_cierre['etiqueta']}",
+                "clase": "var-sube" if ng_u["acum_12m_corridos_pct"] > 0 else ("var-baja" if ng_u["acum_12m_corridos_pct"] < 0 else ""),
+            }
+        else:
+            kpi_12m = {
+                "valor": "—",
+                "detalle": f"Completa a los 12 meses ({hist_raw['meses_con_variacion']}/12 con variación)",
+                "clase": "",
+            }
+    else:
+        kpi_ultimo = {
+            "valor": "Mes base",
+            "detalle": f"{mes_en_curso['etiqueta']} fijará Base 100 al cierre del mes",
+            "clase": "",
+        }
+        kpi_anio = {
+            "valor": "—",
+            "detalle": f"Comienza en enero {fecha.year + 1} contra cierre de diciembre {fecha.year}",
+            "clase": "",
+        }
+        kpi_12m = {
+            "valor": "—",
+            "detalle": "Disponible al completar 12 meses cerrados (0/12)",
+            "clase": "",
+        }
+
+    if mes_en_curso:
+        d_txt = "día" if mes_en_curso["dias_relevados"] == 1 else "días"
+        if mes_en_curso["var_mensual_pct"] is not None:
+            kpi_curso = {
+                "valor": _fmt_pct_signed(mes_en_curso["var_mensual_pct"], 2),
+                "detalle": f"{mes_en_curso['etiqueta']} ({mes_en_curso['dias_relevados']} {d_txt}) vs. cierre previo",
+                "clase": "var-sube" if mes_en_curso["var_mensual_pct"] > 0 else ("var-baja" if mes_en_curso["var_mensual_pct"] < 0 else ""),
+            }
+        else:
+            kpi_curso = {
+                "valor": f"{mes_en_curso['dias_relevados']} {d_txt}",
+                "detalle": f"{mes_en_curso['etiqueta']} · brecha actual {_fmt_pct(mes_en_curso['brecha_mediana_pct'], 1)}",
+                "clase": "",
+            }
+    else:
+        kpi_curso = {
+            "valor": "Cerrado",
+            "detalle": f"{ultimo_cierre['etiqueta']} cerró hoy con {ultimo_cierre['dias_relevados']} días" if ultimo_cierre else "Al día",
+            "clase": "",
+        }
+
+    historico_ctx = {
+        "meses_cerrados": hist_raw["meses_cerrados"],
+        "meses_con_variacion": hist_raw["meses_con_variacion"],
+        "periodo_base": hist_raw["periodo_base"],
+        "etiqueta_base": hist_raw["etiqueta_base"],
+        "etiqueta_ultimo_cierre": ultimo_cierre["etiqueta"] if ultimo_cierre else None,
+        "serie_completa_12m": hist_raw["meses_con_variacion"] >= 12,
+        "kpi_ultimo": kpi_ultimo,
+        "kpi_anio": kpi_anio,
+        "kpi_12m": kpi_12m,
+        "kpi_curso": kpi_curso,
+        "filas_mensuales": filas_mensuales,
+        "resumen_anual": resumen_anual_fmt,
+        "evolucion_categorias": evolucion_categorias_fmt,
+    }
+
+    svg_evolucion = svg_evolucion_mensual(serie_cerrada)
+    svg_brechas_cat = svg_brechas_categorias(por_categoria)
+    svg_indice_prov = svg_indice_provincias(por_provincia)
+
     return {
         "panorama": panorama,
+        "historico": historico_ctx,
+        "svg_evolucion": svg_evolucion,
+        "svg_brechas_cat": svg_brechas_cat,
+        "svg_indice_prov": svg_indice_prov,
         "descargas": descargas,
         "por_categoria": por_categoria,
         "por_provincia": por_provincia,

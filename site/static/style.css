@@ -916,6 +916,130 @@ body.con-zona .solo-zona { display: inline; }
   .tabla-stats-cad .col-promo {
     display: none !important;
   }
+  .tabla-stats-serie .col-estado,
+  .tabla-stats-serie .col-dias,
+  .tabla-stats-serie .col-emp,
+  .tabla-stats-serie .col-cal,
+  .tabla-stats-serie .col-12m,
+  .tabla-stats-serie .col-brecha,
+  .tabla-stats-serie .col-cierre {
+    display: none !important;
+  }
+  .tabla-stats-serie .sub-movil {
+    display: block;
+    font-size: .75rem;
+    color: var(--tinta-suave);
+    margin-top: .18rem;
+  }
+  .tabla-stats-cat-evol .col-emp,
+  .tabla-stats-cat-evol .col-12m {
+    display: none !important;
+  }
+  .grafico-caja {
+    padding: .55rem .45rem;
+  }
+}
+
+/* ---------- evolución mensual, cierres y gráficos SVG ---------- */
+.panel-evolucion {
+  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+  margin-top: .85rem;
+  margin-bottom: 1.1rem;
+}
+.var-sube { color: #b45309; font-weight: 600; }
+.var-baja { color: var(--verde); font-weight: 600; }
+.aviso-serie {
+  background: var(--fondo-alt);
+  border: 1px solid var(--borde);
+  border-left: 4px solid var(--ambar);
+  border-radius: var(--radio);
+  padding: .75rem 1rem;
+  margin-bottom: 1.15rem;
+  font-size: .88rem;
+  line-height: 1.5;
+  color: var(--tinta);
+}
+.grafico-caja {
+  background: #fff;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  padding: .85rem 1rem;
+  margin: .85rem 0 1.2rem;
+  overflow-x: auto;
+}
+.svg-grafico {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-width: 520px;
+  font-family: inherit;
+}
+.badge-estado {
+  display: inline-block;
+  font-size: .74rem;
+  font-weight: 650;
+  padding: .16rem .55rem;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.estado-cerrado {
+  background: #e9f5ee;
+  color: #1e6b3f;
+}
+.estado-curso {
+  background: #fef3c7;
+  color: #92400e;
+}
+.fila-curso {
+  background: #fffdf5;
+}
+.tabla-stats-serie .sub-movil { display: none; }
+.enlace-mini {
+  font-size: .78rem;
+  font-weight: 650;
+  color: var(--azul);
+  text-decoration: none;
+  padding: .15rem .48rem;
+  border: 1px solid var(--borde);
+  border-radius: 999px;
+}
+.enlace-mini:hover {
+  background: var(--azul-claro);
+  border-color: var(--azul);
+}
+.subbloque-evolucion {
+  margin-top: 1.5rem;
+}
+.subbloque-evolucion h3 {
+  margin: 0 0 .55rem;
+  font-size: 1.05rem;
+}
+.tinta-suave { color: var(--tinta-suave); }
+
+/* ---------- glosario en palabras simples ---------- */
+.grilla-glosario {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .85rem;
+  margin: .85rem 0 1rem;
+}
+.tarjeta-glosario {
+  background: #fff;
+  border: 1px solid var(--borde);
+  border-left: 4px solid var(--azul);
+  border-radius: var(--radio);
+  padding: 1rem 1.1rem;
+}
+.tarjeta-glosario h3 {
+  margin: 0 0 .4rem;
+  font-size: .98rem;
+  color: var(--azul);
+}
+.tarjeta-glosario p {
+  margin: 0;
+  font-size: .89rem;
+  line-height: 1.55;
+  color: var(--tinta);
 }
 
 /* ---------- botones gemelos destacados en portada ---------- */
@@ -1813,7 +1937,8 @@ body.con-zona .solo-zona { display: inline; }
 @media (max-width: 780px) {
   .home-pilares,
   .grilla-guias,
-  .grilla-guias-rel { grid-template-columns: 1fr; }
+  .grilla-guias-rel,
+  .grilla-glosario { grid-template-columns: 1fr; }
 }
 
 @media print {
@@ -1825,5 +1950,7 @@ body.con-zona .solo-zona { display: inline; }
   .tabla { font-size: 9pt; }
   .tabla th, .tabla td { padding: 4px 6px; }
   .bloque { page-break-inside: avoid; }
+  .grafico-caja { border: 1px solid #cbd5e1; page-break-inside: avoid; }
+  .svg-grafico { min-width: 0; }
   a { color: #000; text-decoration: none; }
 }

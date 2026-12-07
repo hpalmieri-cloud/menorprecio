@@ -45,6 +45,7 @@
       redes sociales, informes de ONGs o estudios propios, citando siempre ambas fuentes:
       <strong>Menor Precio (menorprecio.com.ar)</strong> y <strong>SEPA — Precios Claros</strong>
       (Secretaría de Comercio de la Nación).
+      <a href="#glosario-simple" class="no-print">¿No sabés de estadísticas? Guía en palabras simples ↓</a> ·
       <a href="#como-citar" class="no-print">Ver cómo citar y metodología ↓</a>
     </p>
   </section>
@@ -70,6 +71,191 @@
       <strong class="cifra">{{ panorama.total_productos_fmt }}</strong>
       <span class="pct">{{ panorama.pct_registros_con_promo_fmt }} de ofertas con promo informada</span>
     </div>
+  </section>
+
+  <section class="bloque" id="evolucion">
+    <div class="bloque-cabecera">
+      <h2>Evolución mensual, cierres y acumulados</h2>
+      <a class="enlace-csv no-print" href="/datos/estadisticas/serie_mensual.csv" download>
+        Descargar serie (.csv)
+      </a>
+    </div>
+    <p class="nota-campo">
+      Seguimiento mensual encadenado sobre la canasta de supermercados (Base 100 en el primer cierre completo).
+      Compara exactamente los mismos productos (por código EAN) presentes en meses consecutivos mediante índice de Jevons recortado P5–P95.
+      <a href="#glosario-simple" class="no-print">¿Qué significa cada término? Ver explicación simple ↓</a>
+    </p>
+
+    <div class="panel-precios panel-evolucion" aria-label="Resumen de evolución mensual">
+      <div class="dato">
+        <span class="etiqueta">Último cierre mensual</span>
+        <strong class="cifra {{ historico.kpi_ultimo.clase }}">{{ historico.kpi_ultimo.valor }}</strong>
+        <span class="pct">{{ historico.kpi_ultimo.detalle }}</span>
+      </div>
+      <div class="dato">
+        <span class="etiqueta">Acum. año calendario</span>
+        <strong class="cifra {{ historico.kpi_anio.clase }}">{{ historico.kpi_anio.valor }}</strong>
+        <span class="pct">{{ historico.kpi_anio.detalle }}</span>
+      </div>
+      <div class="dato">
+        <span class="etiqueta">Acum. 12 meses corridos</span>
+        <strong class="cifra {{ historico.kpi_12m.clase }}">{{ historico.kpi_12m.valor }}</strong>
+        <span class="pct">{{ historico.kpi_12m.detalle }}</span>
+      </div>
+      <div class="dato">
+        <span class="etiqueta">Mes en curso (provisorio)</span>
+        <strong class="cifra {{ historico.kpi_curso.clase }}">{{ historico.kpi_curso.valor }}</strong>
+        <span class="pct">{{ historico.kpi_curso.detalle }}</span>
+      </div>
+    </div>
+
+    {% if not historico.serie_completa_12m %}
+    <div class="aviso-serie" role="note">
+      <strong>Serie histórica en construcción:</strong>
+      {% if historico.meses_cerrados == 0 %}
+      el registro diario comenzó en <strong>diciembre de 2026</strong> (mes base). Al cerrar diciembre se fijará el valor <strong>Base 100</strong>; desde enero de 2027 se publicará la variación mensual y el acumulado del año calendario, y al completar 12 meses cerrados quedará habilitado el acumulado de 12 meses corridos.
+      {% else %}
+      la base histórica arranca en <strong>{{ historico.etiqueta_base }}</strong> (Base 100) y suma actualmente <strong>{{ historico.meses_con_variacion }}</strong> de los 12 meses necesarios para el acumulado interanual de 12 meses corridos. No se estiman ni inventan meses previos sin relevamiento real.
+      {% endif %}
+    </div>
+    {% endif %}
+
+    {% if svg_evolucion %}
+    <div class="grafico-caja">
+      {{ svg_evolucion | safe }}
+    </div>
+    {% endif %}
+
+    {% if historico.filas_mensuales %}
+    <div class="tabla-scroll">
+      <table class="tabla tabla-stats-serie">
+        <thead>
+          <tr>
+            <th>Período</th>
+            <th class="col-estado">Estado</th>
+            <th class="num col-dias">Días</th>
+            <th class="num col-emp">Prod. comp.</th>
+            <th class="num">Índice (Base 100)</th>
+            <th class="num">Var. mensual</th>
+            <th class="num col-cal">Acum. año cal.</th>
+            <th class="num col-12m">Acum. 12 meses</th>
+            <th class="num col-brecha">Brecha P5–P95</th>
+            <th class="col-cierre no-print">Cierre</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for f in historico.filas_mensuales %}
+          <tr{% if f.es_en_curso %} class="fila-curso"{% endif %}>
+            <td>
+              <strong>{{ f.etiqueta }}</strong>
+              <span class="sub-movil">{{ f.estado_label }} · {{ f.dias_relevados }} d. · Acum. año {{ f.acum_anio_calendario_fmt }} · 12m {{ f.acum_12m_corridos_fmt }}</span>
+            </td>
+            <td class="col-estado">
+              <span class="badge-estado {% if f.es_en_curso %}estado-curso{% else %}estado-cerrado{% endif %}">{{ f.estado_label }}</span>
+            </td>
+            <td class="num col-dias">{{ f.dias_relevados }}</td>
+            <td class="num col-emp">{{ f.productos_emparejados_fmt }}</td>
+            <td class="num"><strong>{{ f.indice_fmt }}</strong></td>
+            <td class="num {% if f.var_mensual is not none and f.var_mensual > 0 %}var-sube{% elif f.var_mensual is not none and f.var_mensual < 0 %}var-baja{% endif %}">
+              {{ f.var_mensual_fmt }}
+            </td>
+            <td class="num col-cal {% if f.acum_anio_calendario is not none and f.acum_anio_calendario > 0 %}var-sube{% elif f.acum_anio_calendario is not none and f.acum_anio_calendario < 0 %}var-baja{% endif %}">
+              {{ f.acum_anio_calendario_fmt }}
+            </td>
+            <td class="num col-12m {% if f.acum_12m_corridos is not none and f.acum_12m_corridos > 0 %}var-sube{% elif f.acum_12m_corridos is not none and f.acum_12m_corridos < 0 %}var-baja{% endif %}">
+              {{ f.acum_12m_corridos_fmt }}
+            </td>
+            <td class="num col-brecha">{{ f.brecha_fmt }}</td>
+            <td class="col-cierre no-print">
+              {% if f.url_cierre %}
+              <a class="enlace-mini" href="{{ f.url_cierre }}" download>JSON</a>
+              {% else %}
+              <span class="tinta-suave">—</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+
+    {% if historico.resumen_anual and historico.meses_con_variacion >= 1 %}
+    <div class="subbloque-evolucion">
+      <h3>Resumen por año calendario</h3>
+      <div class="tabla-scroll">
+        <table class="tabla tabla-stats-anual">
+          <thead>
+            <tr>
+              <th>Año</th>
+              <th>Estado</th>
+              <th class="num">Meses cerrados</th>
+              <th>Último período</th>
+              <th class="num">Acum. año calendario</th>
+              <th class="num">Brecha mediana</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for a in historico.resumen_anual %}
+            <tr>
+              <td><strong>{{ a.anio }}</strong></td>
+              <td>{{ a.estado }}</td>
+              <td class="num">{{ a.meses_cerrados }}</td>
+              <td>{{ a.hasta_periodo }}</td>
+              <td class="num {% if a.acum_anio_calendario is not none and a.acum_anio_calendario > 0 %}var-sube{% elif a.acum_anio_calendario is not none and a.acum_anio_calendario < 0 %}var-baja{% endif %}">
+                <strong>{{ a.acum_anio_calendario_fmt }}</strong>
+              </td>
+              <td class="num">{{ a.brecha_fmt }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+
+    {% if historico.evolucion_categorias %}
+    <div class="subbloque-evolucion">
+      <div class="bloque-cabecera">
+        <h3>Evolución por categoría ({{ historico.etiqueta_ultimo_cierre }})</h3>
+        <a class="enlace-csv no-print" href="/datos/estadisticas/serie_categorias_mensual.csv" download>
+          Descargar por categoría (.csv)
+        </a>
+      </div>
+      <div class="tabla-scroll">
+        <table class="tabla tabla-stats-cat-evol">
+          <thead>
+            <tr>
+              <th>Categoría</th>
+              <th class="num col-emp">Prod. emp.</th>
+              <th class="num">Índice (Base 100)</th>
+              <th class="num">Último mes</th>
+              <th class="num col-cal">Acum. año cal.</th>
+              <th class="num col-12m">Acum. 12 meses</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for c in historico.evolucion_categorias %}
+            <tr>
+              <td><a href="/precios/{{ c.slug }}/">{{ c.nombre }}</a></td>
+              <td class="num col-emp">{{ c.productos_emparejados_fmt }}</td>
+              <td class="num">{{ c.indice_fmt }}</td>
+              <td class="num {% if c.var_mensual is not none and c.var_mensual > 0 %}var-sube{% elif c.var_mensual is not none and c.var_mensual < 0 %}var-baja{% endif %}">
+                <strong>{{ c.var_mensual_fmt }}</strong>
+              </td>
+              <td class="num col-cal {% if c.acum_anio_calendario is not none and c.acum_anio_calendario > 0 %}var-sube{% elif c.acum_anio_calendario is not none and c.acum_anio_calendario < 0 %}var-baja{% endif %}">
+                {{ c.acum_anio_calendario_fmt }}
+              </td>
+              <td class="num col-12m {% if c.acum_12m_corridos is not none and c.acum_12m_corridos > 0 %}var-sube{% elif c.acum_12m_corridos is not none and c.acum_12m_corridos < 0 %}var-baja{% endif %}">
+                {{ c.acum_12m_corridos_fmt }}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
   </section>
 
   <section class="bloque no-print" id="descargas">
@@ -153,6 +339,11 @@
     <p class="nota-campo">
       Brecha mediana y promedio calculadas sobre productos comparables (presentes en 3 o más cadenas, o 2 o más en rubros de menor cobertura, sin atípicos extremos).
     </p>
+    {% if svg_brechas_cat %}
+    <div class="grafico-caja">
+      {{ svg_brechas_cat | safe }}
+    </div>
+    {% endif %}
     <div class="tabla-scroll">
       <table class="tabla tabla-stats-cat">
         <thead>
@@ -192,6 +383,11 @@
       Comparación sobre la canasta de referencia nacional ({{ panorama.productos_canasta_referencia_fmt }} productos con presencia en ≥ 5 cadenas y ≥ 50 sucursales).
       Un índice de <strong>105,0</strong> significa precios medianos 5% por encima de la mediana nacional; <strong>98,0</strong> indica 2% por debajo.
     </p>
+    {% if svg_indice_prov %}
+    <div class="grafico-caja">
+      {{ svg_indice_prov | safe }}
+    </div>
+    {% endif %}
     <div class="tabla-scroll">
       <table class="tabla tabla-stats-prov">
         <thead>
@@ -264,6 +460,75 @@
     </div>
   </section>
 
+  <section class="bloque" id="glosario-simple">
+    <h2>Cómo leer estas estadísticas (en palabras simples)</h2>
+    <p class="nota-campo">
+      No hace falta saber de economía ni de estadística para entender esta página. Acá traducimos cada término con ejemplos cotidianos.
+    </p>
+    <div class="grilla-glosario">
+      <article class="tarjeta-glosario">
+        <h3>1. Mediana (en vez de promedio)</h3>
+        <p>
+          Si ordenás todos los precios de un producto de más barato a más caro, la <strong>mediana</strong> es el valor que queda justo en el medio.
+          Así un error aislado de carga (por ejemplo, $50.000 por un paquete de fideos) no arruina el resultado, cosa que sí pasa con el promedio.
+        </p>
+      </article>
+      <article class="tarjeta-glosario">
+        <h3>2. Económico (P5) y Alto (P95)</h3>
+        <p>
+          Imaginá 100 sucursales ordenadas de menor a mayor precio. <strong>P5</strong> representa al 5% más barato habitual y <strong>P95</strong> al 5% más caro habitual.
+          Sirven para ver precios reales sin depender de un solo local raro o desactualizado.
+        </p>
+      </article>
+      <article class="tarjeta-glosario">
+        <h3>3. Brecha robusta (P5–P95)</h3>
+        <p>
+          Es cuánta diferencia en porcentaje hay entre comprar en el tramo barato (P5) y en el caro (P95).
+          Por ejemplo, si un aceite cuesta $2.000 en el tramo barato y $2.400 en el caro, la brecha es <strong>20%</strong>. Cuanto más grande es la brecha, más podés ahorrar comparando.
+        </p>
+      </article>
+      <article class="tarjeta-glosario">
+        <h3>4. Ahorro frente a la mediana</h3>
+        <p>
+          Indica cuánto menos pagás si elegís el tramo económico (P5) en lugar del precio típico del mercado.
+          Un ahorro del <strong>6%</strong> equivale a pagar $94 donde lo habitual es $100.
+        </p>
+      </article>
+      <article class="tarjeta-glosario">
+        <h3>5. Índice Base 100 (provincias y cadenas)</h3>
+        <p>
+          Toma <strong>100</strong> como el precio típico de Argentina. Un índice de <strong>105</strong> significa precios típicos un <strong>5% más caros</strong> que el país;
+          uno de <strong>93</strong>, un <strong>7% más baratos</strong>.
+        </p>
+      </article>
+      <article class="tarjeta-glosario">
+        <h3>6. Cierre mensual e Índice encadenado</h3>
+        <p>
+          Todos los días guardamos los precios y al cerrar el mes sacamos el valor típico de cada producto. Luego comparamos <strong>exactamente los mismos productos</strong>
+          contra el mes anterior (con un cálculo sin extremos llamado <em>índice de Jevons recortado</em>) y lo encadenamos desde <strong>100</strong> para seguir la evolución mes a mes.
+        </p>
+      </article>
+      <article class="tarjeta-glosario">
+        <h3>7. Año calendario vs. 12 meses corridos</h3>
+        <p>
+          <strong>Año calendario</strong> suma las subas o bajas desde enero hasta el mes actual (cada enero vuelve a empezar en cero; al cerrar diciembre muestra el año completo).
+          <strong>12 meses corridos (interanual)</strong> compara el mes actual contra el mismo mes del año pasado, mirando siempre los últimos 12 meses completos.
+        </p>
+      </article>
+      <article class="tarjeta-glosario">
+        <h3>8. Datos atípicos y estaciones de servicio</h3>
+        <p>
+          Si un comercio informa por error el precio de una caja cerrada como si fuera una unidad, el filtro automático lo descarta.
+          Además separamos las tiendas de estaciones de servicio para comparar siempre <strong>supermercado contra supermercado</strong>.
+        </p>
+      </article>
+    </div>
+    <div class="guia-callout">
+      <strong>¿Querés ver ejemplos reales de cómo aprovechar estas diferencias?</strong>
+      Leé nuestra guía práctica: <a href="/guias/brechas-de-precios-entre-supermercados-y-provincias/">Por qué un mismo producto puede costar el doble según el supermercado o la provincia →</a>
+    </div>
+  </section>
+
   <section class="bloque texto" id="como-citar">
     <h2>Uso público, licencia y cómo citar</h2>
     <p>
@@ -298,6 +563,7 @@
       <li><strong>Limpieza de atípicos por mediana entre cadenas:</strong> se descartan registros fuera del rango $50–$5.000.000. En productos presentes en ≥ 3 cadenas, se calcula la mediana de cada cadena y luego la mediana entre cadenas (evitando que una sola cadena con cientos de sucursales distorsione la referencia si carga un precio desactualizado o de unidad vs. pack), descartando valores por debajo de 0,5× o por encima de 2,5× esa referencia.</li>
       <li><strong>Brecha robusta P5–P95 y exclusión de estaciones de servicio:</strong> los rankings de brechas e índices provinciales comparan exclusivamente supermercados, hipermercados y autoservicios (excluyen tiendas de estaciones de servicio) y utilizan los percentiles 5 y 95 para evitar que un error de carga en 1 o 2 sucursales aisladas infle las diferencias. Los archivos CSV incluyen también el mínimo y el máximo absolutos.</li>
       <li><strong>Índice relativo (Base 100):</strong> para cada producto de la canasta de referencia nacional (≥ 5 banderas y ≥ 50 sucursales de supermercados), se divide el precio mediano de la provincia o cadena por la mediana nacional del mismo producto y se toma la mediana de esos cocientes × 100.</li>
+      <li><strong>Cierres mensuales, acumulados e Índice encadenado (Base 100):</strong> cada mes calendario se consolida tomando la mediana de los días relevados por producto y se compara únicamente contra los mismos códigos EAN del mes anterior (≥ 3 cadenas y ≥ 15 sucursales, descartando cambios atípicos fuera de 0,5×–2,0×). La variación mensual del nivel general (12 rubros de supermercados) y por categoría usa la media geométrica recortada P5–P95 (índice de Jevons recortado) encadenada sobre Base 100. El <em>acumulado año calendario</em> mide la variación desde diciembre del año previo, mientras que el <em>acumulado 12 meses corridos</em> compara cada mes contra el mismo mes del año anterior.</li>
       <li><strong>Independencia y aviso:</strong> Menor Precio no tiene vínculo con el Estado nacional ni con las cadenas relevadas. Los precios reflejan lo informado por cada comercio al SEPA y pueden diferir en góndola.</li>
     </ul>
   </section>
