@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
+import stat
 import sys
 import time
 import urllib.request
@@ -142,16 +144,45 @@ def descargar(url: str, destino: Path, intentos: int = 3) -> Path:
     return destino
 
 
+def _limpiar_carpeta_segura(carpeta: Path) -> None:
+    """Limpia archivos y subcarpetas tolerando bloqueos transitorios de Windows/OneDrive."""
+    for raiz, dirs, archivos in os.walk(carpeta, topdown=False):
+        raiz_p = Path(raiz)
+        for nombre in archivos:
+            ruta = raiz_p / nombre
+            try:
+                ruta.unlink(missing_ok=True)
+            except OSError:
+                try:
+                    os.chmod(ruta, stat.S_IWRITE)
+                    time.sleep(0.05)
+                    ruta.unlink(missing_ok=True)
+                except OSError:
+                    if ruta.suffix.lower() == ".csv":
+                        raise
+        for nombre in dirs:
+            ruta = raiz_p / nombre
+            try:
+                ruta.rmdir()
+            except OSError:
+                try:
+                    os.chmod(ruta, stat.S_IWRITE)
+                    time.sleep(0.05)
+                    ruta.rmdir()
+                except OSError:
+                    pass
+
+
 def extraer(zip_path: Path, destino: Path) -> str | None:
     """El ZIP exterior contiene un ZIP por comercio; cada uno trae 3 CSV.
 
     Devuelve la fecha del relevamiento detectada en los nombres de archivo.
     """
     if destino.exists():
-        shutil.rmtree(destino)
-    destino.mkdir(parents=True)
+        _limpiar_carpeta_segura(destino)
+    destino.mkdir(parents=True, exist_ok=True)
     tmp = destino / "_outer"
-    tmp.mkdir()
+    tmp.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(zip_path) as z:
         z.extractall(tmp)
 
@@ -174,7 +205,11 @@ def extraer(zip_path: Path, destino: Path) -> str | None:
             ok += 1
         except zipfile.BadZipFile:
             vacios += 1
-    shutil.rmtree(tmp)
+    _limpiar_carpeta_segura(tmp)
+    try:
+        tmp.rmdir()
+    except OSError:
+        pass
     print(f"  comercios extraídos: {ok} (vacíos o corruptos: {vacios})")
     return fecha
 

@@ -22,7 +22,13 @@ function Escribir($texto) {
 
 function Correr($nombre, $exe, $argumentos) {
     Escribir ("-> " + $nombre)
-    & $exe @argumentos *>&1 | Tee-Object -FilePath $log -Append | Out-Null
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        & $exe @argumentos *>&1 | Tee-Object -FilePath $log -Append | Out-Null
+    } finally {
+        $ErrorActionPreference = $prev
+    }
     if ($LASTEXITCODE -ne 0) {
         Escribir ("FALLO " + $nombre + " (codigo " + $LASTEXITCODE + ")")
         exit 1
