@@ -45,7 +45,7 @@ ESTACIONES_SERVICIO = (
 )
 
 # Cuántas fichas de producto se publican (tope seguro bajo el límite de 20.000 archivos de Cloudflare Pages).
-FICHAS_MVP = 7500
+FICHAS_MVP = 8500
 
 # ID de editor de AdSense ("ca-pub-..."). Vacío = sin anuncios ni ads.txt.
 ADSENSE_CLIENT = "ca-pub-1989926070258685"

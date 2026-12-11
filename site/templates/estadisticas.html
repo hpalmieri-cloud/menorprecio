@@ -258,6 +258,174 @@
     {% endif %}
   </section>
 
+  <section class="bloque" id="canasta-basica">
+    <div class="bloque-cabecera">
+      <h2>Canasta Básica de Alimentos en supermercados (valor mediana)</h2>
+      <div class="cba-acciones no-print">
+        <a class="enlace-csv" href="/datos/estadisticas/canasta_basica_mensual.csv" download>
+          Serie mensual (.csv)
+        </a>
+        <a class="enlace-csv" href="/datos/estadisticas/canasta_basica_detalle.csv" download>
+          Detalle 31 alimentos (.csv)
+        </a>
+      </div>
+    </div>
+    <p class="nota-campo">
+      Costo mensual estimado en pesos ($) usando las cantidades de referencia de la Canasta Básica Alimentaria del INDEC
+      (Metodología N° 22, GBA) valuadas al <strong>precio mediana por kilo o litro</strong> en supermercados del SEPA.
+      <strong>No reemplaza ni replica el dato oficial del INDEC</strong>, ya que releva únicamente precios de lista en cadenas de supermercados
+      (sin verdulerías, panaderías o carnicerías de barrio ni descuentos bancarios).
+    </p>
+
+    <div class="panel-precios panel-evolucion" aria-label="Resumen de Canasta Básica de Alimentos">
+      <div class="dato">
+        <span class="etiqueta">1 Adulto Equivalente</span>
+        <strong class="cifra destacada">{{ cba.kpi_ae.valor }}</strong>
+        <span class="pct">{{ cba.kpi_ae.detalle }}</span>
+      </div>
+      <div class="dato">
+        <span class="etiqueta">Familia tipo (4 personas)</span>
+        <strong class="cifra">{{ cba.kpi_familia.valor }}</strong>
+        <span class="pct">{{ cba.kpi_familia.detalle }}</span>
+      </div>
+      <div class="dato">
+        <span class="etiqueta">Variación mensual</span>
+        <strong class="cifra {{ cba.kpi_var_mensual.clase }}">{{ cba.kpi_var_mensual.valor }}</strong>
+        <span class="pct">{{ cba.kpi_var_mensual.detalle }}</span>
+      </div>
+      <div class="dato">
+        <span class="etiqueta">Acumulado CBA</span>
+        <strong class="cifra {{ cba.kpi_acum.clase }}">{{ cba.kpi_acum.valor }}</strong>
+        <span class="pct">{{ cba.kpi_acum.detalle }}</span>
+      </div>
+    </div>
+
+    {% if cba.meses_cerrados_cba < 2 %}
+    <div class="aviso-serie" role="note">
+      <strong>Serie en pesos iniciada en diciembre de 2026:</strong>
+      ya podés consultar el valor actual en supermercados y la composición completa de los {{ cba.actual.items_totales }} alimentos.
+      A medida que cierren los próximos meses calendario se irá graficando la evolución mensual en pesos sin estimar ni inventar meses previos.
+    </div>
+    {% endif %}
+
+    {% if svg_cba_evolucion %}
+    <div class="grafico-caja">
+      {{ svg_cba_evolucion | safe }}
+    </div>
+    {% endif %}
+
+    {% if svg_cba_composicion %}
+    <div class="subbloque-evolucion">
+      <h3>Composición actual por grupo de alimentos (1 Adulto Equivalente)</h3>
+      <div class="grafico-caja">
+        {{ svg_cba_composicion | safe }}
+      </div>
+    </div>
+    {% endif %}
+
+    {% if cba.filas_mensuales %}
+    <div class="subbloque-evolucion">
+      <h3>Evolución mensual en pesos ($)</h3>
+      <div class="tabla-scroll">
+        <table class="tabla tabla-stats-cba-serie">
+          <thead>
+            <tr>
+              <th>Período</th>
+              <th class="col-estado">Estado</th>
+              <th class="num col-dias">Días</th>
+              <th class="num">1 Adulto equiv.</th>
+              <th class="num col-fam">Familia tipo (4)</th>
+              <th class="num col-var">Var. mensual</th>
+              <th class="num col-cal">Acum. año cal.</th>
+              <th class="num col-12m">Acum. 12 meses</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for f in cba.filas_mensuales %}
+            <tr{% if f.es_en_curso %} class="fila-curso"{% endif %}>
+              <td>
+                <strong>{{ f.etiqueta }}</strong>
+                <span class="sub-movil">{{ f.estado_label }} · Familia tipo {{ f.total_familia_fmt }} · Var. {{ f.var_mensual_fmt }}</span>
+              </td>
+              <td class="col-estado">
+                <span class="badge-estado {% if f.es_en_curso %}estado-curso{% else %}estado-cerrado{% endif %}">{{ f.estado_label }}</span>
+              </td>
+              <td class="num col-dias">{{ f.dias_con_cba }}</td>
+              <td class="num"><strong>{{ f.total_ae_fmt }}</strong></td>
+              <td class="num col-fam">{{ f.total_familia_fmt }}</td>
+              <td class="num col-var {% if f.var_mensual is not none and f.var_mensual > 0 %}var-sube{% elif f.var_mensual is not none and f.var_mensual < 0 %}var-baja{% endif %}">
+                {{ f.var_mensual_fmt }}
+              </td>
+              <td class="num col-cal {% if f.acum_anio_calendario is not none and f.acum_anio_calendario > 0 %}var-sube{% elif f.acum_anio_calendario is not none and f.acum_anio_calendario < 0 %}var-baja{% endif %}">
+                {{ f.acum_anio_calendario_fmt }}
+              </td>
+              <td class="num col-12m {% if f.acum_12m_corridos is not none and f.acum_12m_corridos > 0 %}var-sube{% elif f.acum_12m_corridos is not none and f.acum_12m_corridos < 0 %}var-baja{% endif %}">
+                {{ f.acum_12m_corridos_fmt }}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+
+    <details class="cba-detalle">
+      <summary>Ver los {{ cba.actual.items_totales }} alimentos de la canasta y sus precios mediana actuales ({{ cba.actual.total_ae_fmt }} / mes)</summary>
+      <div class="tabla-scroll">
+        <table class="tabla tabla-stats-cba-items">
+          <thead>
+            <tr>
+              <th>Alimento</th>
+              <th class="col-grupo">Grupo</th>
+              <th class="num col-cant">Cant. mes</th>
+              <th class="num col-punit">Precio mediana</th>
+              <th class="num">Subtotal</th>
+              <th class="num col-part">% del total</th>
+              <th class="num col-prod">Prod.</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for it in cba.items_detalle %}
+            <tr>
+              <td>
+                <strong>{{ it.nombre }}</strong>
+                <span class="sub-movil">{{ it.grupo }} · {{ it.cantidad_fmt }} × {{ it.precio_unit_fmt }}</span>
+              </td>
+              <td class="col-grupo">{{ it.grupo }}</td>
+              <td class="num col-cant">{{ it.cantidad_fmt }}</td>
+              <td class="num col-punit">{{ it.precio_unit_fmt }}</td>
+              <td class="num"><strong>{{ it.subtotal_fmt }}</strong></td>
+              <td class="num col-part">{{ it.participacion_fmt }}</td>
+              <td class="num col-prod">{{ it.productos_relevados }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th>Total 1 Adulto Equivalente</th>
+              <th class="col-grupo"></th>
+              <th class="col-cant"></th>
+              <th class="col-punit"></th>
+              <th class="num"><strong>{{ cba.actual.total_ae_fmt }}</strong></th>
+              <th class="num col-part">100,0%</th>
+              <th class="col-prod"></th>
+            </tr>
+            <tr>
+              <th>Familia tipo 4 personas (× {{ cba.actual.factor_familia_fmt }})</th>
+              <th class="col-grupo"></th>
+              <th class="col-cant"></th>
+              <th class="col-punit"></th>
+              <th class="num"><strong>{{ cba.actual.total_familia_fmt }}</strong></th>
+              <th class="col-part"></th>
+              <th class="col-prod"></th>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </details>
+  </section>
+
   <section class="bloque no-print" id="descargas">
     <h2>Archivos descargables</h2>
     <p class="nota-campo">
@@ -522,6 +690,13 @@
           Además separamos las tiendas de estaciones de servicio para comparar siempre <strong>supermercado contra supermercado</strong>.
         </p>
       </article>
+      <article class="tarjeta-glosario">
+        <h3>9. Canasta Básica en supermercados (valor mediana)</h3>
+        <p>
+          Suma cuánto cuesta comprar al mes una canasta alimentaria básica (31 rubros de referencia del INDEC) tomando el <strong>precio mediana</strong> por kilo o litro en supermercados.
+          El valor de <strong>1 adulto equivalente</strong> se multiplica por <strong>3,09</strong> para estimar el gasto de una <strong>familia tipo de 4 personas</strong>.
+        </p>
+      </article>
     </div>
     <div class="guia-callout">
       <strong>¿Querés ver ejemplos reales de cómo aprovechar estas diferencias?</strong>
@@ -564,6 +739,7 @@
       <li><strong>Brecha robusta P5–P95 y exclusión de estaciones de servicio:</strong> los rankings de brechas e índices provinciales comparan exclusivamente supermercados, hipermercados y autoservicios (excluyen tiendas de estaciones de servicio) y utilizan los percentiles 5 y 95 para evitar que un error de carga en 1 o 2 sucursales aisladas infle las diferencias. Los archivos CSV incluyen también el mínimo y el máximo absolutos.</li>
       <li><strong>Índice relativo (Base 100):</strong> para cada producto de la canasta de referencia nacional (≥ 5 banderas y ≥ 50 sucursales de supermercados), se divide el precio mediano de la provincia o cadena por la mediana nacional del mismo producto y se toma la mediana de esos cocientes × 100.</li>
       <li><strong>Cierres mensuales, acumulados e Índice encadenado (Base 100):</strong> cada mes calendario se consolida tomando la mediana de los días relevados por producto y se compara únicamente contra los mismos códigos EAN del mes anterior (≥ 3 cadenas y ≥ 15 sucursales, descartando cambios atípicos fuera de 0,5×–2,0×). La variación mensual del nivel general (12 rubros de supermercados) y por categoría usa la media geométrica recortada P5–P95 (índice de Jevons recortado) encadenada sobre Base 100. El <em>acumulado año calendario</em> mide la variación desde diciembre del año previo, mientras que el <em>acumulado 12 meses corridos</em> compara cada mes contra el mismo mes del año anterior.</li>
+      <li><strong>Canasta Básica de Alimentos en supermercados (valor mediana en $):</strong> valúa las cantidades mensuales de los 31 rubros alimentarios de referencia de la CBA del INDEC (Metodología N° 22, GBA, 1 adulto equivalente y factor 3,09 para familia tipo de 4 integrantes) al precio mediana por kg o litro informado en supermercados del SEPA (con recorte robusto contra errores de presentación). Como solo releva precios de lista en supermercados, no reemplaza la medición oficial del INDEC.</li>
       <li><strong>Independencia y aviso:</strong> Menor Precio no tiene vínculo con el Estado nacional ni con las cadenas relevadas. Los precios reflejan lo informado por cada comercio al SEPA y pueden diferir en góndola.</li>
     </ul>
   </section>

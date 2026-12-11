@@ -23,6 +23,8 @@ from statistics import median
 
 import duckdb
 
+from canasta_basica import FACTOR_FAMILIA_TIPO, consolidar_cba_mensual
+
 CATEGORIAS_CANASTA_DEFAULT = (
     "almacen",
     "lacteos",
@@ -99,6 +101,7 @@ def _guardar_snapshot_diario(
     por_categoria: list[dict],
     por_provincia: list[dict],
     por_cadena: list[dict],
+    canasta_basica: dict | None = None,
 ) -> Path:
     """Guarda el snapshot compacto del día en Parquet + metadatos JSON."""
     diario_dir.mkdir(parents=True, exist_ok=True)
@@ -166,6 +169,8 @@ def _guardar_snapshot_diario(
             for c in por_cadena
         ],
     }
+    if canasta_basica is not None:
+        meta["canasta_basica"] = canasta_basica
     meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     return parquet_path
 
@@ -331,6 +336,9 @@ def _resumir_metas_mes(
             if d["vals"] and not d["es_estacion_servicio"] and (_mediana_lista(d["prods"]) or 0) >= 200
         ]
         por_cadena_cierre.sort(key=lambda r: (r["indice_precio_nacional"] or 9999.0, r["bandera"]))
+        canasta_basica_mes = consolidar_cba_mensual(
+            [m["canasta_basica"] for m in metas if isinstance(m.get("canasta_basica"), dict)]
+        )
     else:
         brecha_global = con.execute(f"""
             SELECT
@@ -361,6 +369,7 @@ def _resumir_metas_mes(
         }
         por_provincia_cierre = []
         por_cadena_cierre = []
+        canasta_basica_mes = None
 
     return {
         "dias_relevados": len(diarios_mes),
@@ -370,6 +379,7 @@ def _resumir_metas_mes(
         "cats_base": cats_base,
         "por_provincia_cierre": por_provincia_cierre,
         "por_cadena_cierre": por_cadena_cierre,
+        "canasta_basica_mes": canasta_basica_mes,
     }
 
 
@@ -479,6 +489,58 @@ def _calcular_variacion_emparejada(
     return nivel_general, por_cat_var
 
 
+def _enriquecer_cba_variaciones(
+    cba_base: dict | None,
+    prev_cba_total: float | None,
+    anio: int,
+    mes: int,
+    cba_totales_exactos: dict[str, float],
+    primer_periodo_cba: str | None,
+    es_inicio_serie: bool = False,
+) -> dict | None:
+    """Agrega variaciones mensual, año calendario, 12m corridos y desde inicio a la CBA."""
+    if not isinstance(cba_base, dict):
+        return None
+    total_ae = float(cba_base.get("total_adulto_equivalente_ars") or 0.0)
+    if total_ae <= 0:
+        return None
+
+    cba_doc = dict(cba_base)
+    if prev_cba_total is not None and prev_cba_total > 0:
+        cba_doc["var_mensual_ars"] = round(total_ae - prev_cba_total)
+        cba_doc["var_mensual_pct"] = round((total_ae / prev_cba_total - 1.0) * 100.0, 2)
+    else:
+        cba_doc["var_mensual_ars"] = None
+        cba_doc["var_mensual_pct"] = None
+
+    dic_ant = f"{anio - 1}-12"
+    if dic_ant in cba_totales_exactos and cba_totales_exactos[dic_ant] > 0:
+        cba_doc["acum_anio_calendario_pct"] = round(
+            (total_ae / cba_totales_exactos[dic_ant] - 1.0) * 100.0, 2
+        )
+    else:
+        cba_doc["acum_anio_calendario_pct"] = None
+
+    mismo_ant = f"{anio - 1}-{mes:02d}"
+    if mismo_ant in cba_totales_exactos and cba_totales_exactos[mismo_ant] > 0:
+        cba_doc["acum_12m_corridos_pct"] = round(
+            (total_ae / cba_totales_exactos[mismo_ant] - 1.0) * 100.0, 2
+        )
+    else:
+        cba_doc["acum_12m_corridos_pct"] = None
+
+    if es_inicio_serie:
+        cba_doc["acum_desde_inicio_pct"] = 0.0
+    elif primer_periodo_cba and primer_periodo_cba in cba_totales_exactos and cba_totales_exactos[primer_periodo_cba] > 0:
+        cba_doc["acum_desde_inicio_pct"] = round(
+            (total_ae / cba_totales_exactos[primer_periodo_cba] - 1.0) * 100.0, 2
+        )
+    else:
+        cba_doc["acum_desde_inicio_pct"] = None
+
+    return cba_doc
+
+
 def _reconstruir_serie_mensual(
     con: duckdb.DuckDBPyConnection,
     periodos_cerrados: list[str],
@@ -493,6 +555,8 @@ def _reconstruir_serie_mensual(
     periodos_ordenados = sorted(periodos_cerrados)
     indices_gen_exactos: dict[str, float] = {}
     indices_cat_exactos: dict[str, dict[str, float]] = {}
+    cba_totales_exactos: dict[str, float] = {}
+    primer_periodo_cba: str | None = None
     serie_cerrada: list[dict] = []
 
     for i, periodo in enumerate(periodos_ordenados):
@@ -638,6 +702,30 @@ def _reconstruir_serie_mensual(
                 "acum_desde_inicio_pct": acum_cat_inicio,
             })
 
+        prev_cba_total = None
+        if i > 0:
+            prev_per_cba = periodos_ordenados[i - 1]
+            prev_cba_total = cba_totales_exactos.get(prev_per_cba)
+        cba_base = res_mes.get("canasta_basica_mes")
+        es_inicio_cba = (
+            primer_periodo_cba is None
+            and isinstance(cba_base, dict)
+            and float(cba_base.get("total_adulto_equivalente_ars") or 0.0) > 0
+        )
+        cba_cierre = _enriquecer_cba_variaciones(
+            cba_base=cba_base,
+            prev_cba_total=prev_cba_total,
+            anio=anio,
+            mes=mes,
+            cba_totales_exactos=cba_totales_exactos,
+            primer_periodo_cba=primer_periodo_cba,
+            es_inicio_serie=es_inicio_cba,
+        )
+        if cba_cierre is not None:
+            if primer_periodo_cba is None:
+                primer_periodo_cba = periodo
+            cba_totales_exactos[periodo] = float(cba_cierre["total_adulto_equivalente_ars"])
+
         cierre_doc = {
             "periodo": periodo,
             "anio": anio,
@@ -652,12 +740,14 @@ def _reconstruir_serie_mensual(
             "por_categoria": cats_cierre,
             "por_provincia_cierre": res_mes["por_provincia_cierre"],
             "por_cadena_cierre": res_mes["por_cadena_cierre"],
+            "canasta_basica_mes": cba_cierre,
             "metodologia": {
                 "formula": "Media geométrica recortada P5-P95 (índice de Jevons recortado)",
                 "emparejamiento": "Mismos códigos EAN presentes en ambos meses consecutivos",
                 "cobertura_minima": f">= 3 cadenas (>= 2 en rubros específicos) y >= {MIN_SUCURSALES_EMPAREJADO} sucursales",
                 "filtro_cambio_envase_ratio": [0.50, 2.00],
                 "base_100": periodos_ordenados[0],
+                "canasta_basica_factor_familia": FACTOR_FAMILIA_TIPO,
             },
         }
         (cierres_dir / f"{periodo}.json").write_text(
@@ -669,6 +759,7 @@ def _reconstruir_serie_mensual(
     return serie_cerrada, {
         "general": indices_gen_exactos,
         "categorias": indices_cat_exactos,
+        "cba": cba_totales_exactos,
     }
 
 
@@ -716,6 +807,12 @@ def _calcular_mes_en_curso(
     prod_curso = _mediana_lista([m["panorama"].get("total_productos") for m in metas]) if metas else None
     ahorro_curso = _mediana_lista([m["panorama"].get("ahorro_mediano_pct") for m in metas]) if metas else None
 
+    cba_curso_base = consolidar_cba_mensual(
+        [m["canasta_basica"] for m in metas if isinstance(m.get("canasta_basica"), dict)]
+    )
+    cba_indices = indices_exactos.get("cba", {})
+    primer_cba_per = min(cba_indices) if cba_indices else None
+
     anio = int(periodo_actual[:4])
     mes = int(periodo_actual[5:7])
     res_provisorio = {
@@ -738,6 +835,14 @@ def _calcular_mes_en_curso(
         "acum_anio_calendario_pct": None,
         "acum_12m_corridos_pct": None,
         "acum_desde_inicio_pct": None,
+        "canasta_basica_mes": _enriquecer_cba_variaciones(
+            cba_base=cba_curso_base,
+            prev_cba_total=None,
+            anio=anio,
+            mes=mes,
+            cba_totales_exactos=cba_indices,
+            primer_periodo_cba=primer_cba_per,
+        ),
         "nota": "",
     }
 
@@ -749,6 +854,14 @@ def _calcular_mes_en_curso(
 
     ultimo_cierre = serie_cerrada[-1]
     prev_periodo = ultimo_cierre["periodo"]
+    res_provisorio["canasta_basica_mes"] = _enriquecer_cba_variaciones(
+        cba_base=cba_curso_base,
+        prev_cba_total=cba_indices.get(prev_periodo),
+        anio=anio,
+        mes=mes,
+        cba_totales_exactos=cba_indices,
+        primer_periodo_cba=primer_cba_per,
+    )
     prev_parquet = mensual_dir / f"{prev_periodo}.parquet"
     ng_calc, _ = _calcular_variacion_emparejada(
         con,
@@ -867,6 +980,7 @@ def actualizar_historico(
     por_cadena: list[dict],
     nombres_categoria: dict[str, str],
     categorias_canasta: tuple[str, ...] = CATEGORIAS_CANASTA_DEFAULT,
+    canasta_basica: dict | None = None,
 ) -> dict:
     """Guarda el snapshot del día, ejecuta cierres mensuales y devuelve toda la serie."""
     diario_dir = historico_dir / "diario"
@@ -884,6 +998,7 @@ def actualizar_historico(
         por_categoria=por_categoria,
         por_provincia=por_provincia,
         por_cadena=por_cadena,
+        canasta_basica=canasta_basica,
     )
 
     periodo_actual = fecha.strftime("%Y-%m")
@@ -943,6 +1058,7 @@ def actualizar_historico(
                 },
                 "por_provincia_cierre": prev_c.get("por_provincia_cierre", []),
                 "por_cadena_cierre": prev_c.get("por_cadena_cierre", []),
+                "canasta_basica_mes": prev_c.get("canasta_basica_mes"),
             }
         else:
             resumenes_por_mes[ym] = _resumir_metas_mes(con, ym, [], m_parquet, nombres_categoria)

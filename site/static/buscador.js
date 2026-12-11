@@ -11,6 +11,8 @@
   const titulo = document.getElementById("resultados-titulo");
   const nota = document.getElementById("resultados-nota");
   const tabla = document.getElementById("resultados-tabla");
+  const masWrap = document.getElementById("resultados-mas-wrap");
+  const masBtn = document.getElementById("resultados-mas");
   const vacio = document.getElementById("resultados-vacio");
   const empresas = document.getElementById("resultados-empresas");
   const empresasTitulo = document.getElementById("resultados-empresas-titulo");
@@ -19,6 +21,7 @@
 
   const CLAVE = "menorprecio.zona";
   const MAX = 20;
+  const PASO = 30;
 
   // El índice y los precios se regeneran con cada volcado; el sufijo evita la
   // copia vieja que deja el CDN con cache inmutable.
@@ -32,6 +35,7 @@
   let local = null;
   let cargandoLocal = null;
   let todoElPais = false;
+  let ultimoEstado = null;
 
   const LETRAS = "abcdefghijklmnopqrstuvwxyz_".split("");
 
@@ -105,6 +109,8 @@
     seccion.hidden = true;
     cuerpo.innerHTML = "";
     tabla.hidden = true;
+    if (masWrap) masWrap.hidden = true;
+    ultimoEstado = null;
     vacio.hidden = true;
     vacio.innerHTML = "";
     empresas.hidden = true;
@@ -158,6 +164,141 @@
     "jabon", "detergente", "lavandina", "shampoo", "desodorante", "crema", "tupper", "olla", "sarten"
   ]);
 
+  const metaCache = new WeakMap();
+
+  function normalizarMedida(valorNum, unidadRaw) {
+    if (!Number.isFinite(valorNum) || valorNum <= 0) return null;
+    const u = (unidadRaw || "").toLowerCase();
+    let tipo = null;
+    let factor = 1;
+    if (/^(kgms?|kgs?|kilos?|k)$/.test(u)) {
+      tipo = "peso";
+      factor = 1000;
+    } else if (/^(grms?|grs?|gramos?|gr|g)$/.test(u)) {
+      tipo = "peso";
+      factor = 1;
+    } else if (/^(ltrs?|lts?|litros?|lt|l)$/.test(u)) {
+      tipo = "vol";
+      factor = 1000;
+    } else if (u === "ml" || u === "cc") {
+      tipo = "vol";
+      factor = 1;
+    }
+    if (!tipo) return null;
+    const valor = Math.round(valorNum * factor * 100) / 100;
+    return { tipo, valor };
+  }
+
+  function extraerMedidasProducto(texto) {
+    const limpio = (texto || "").replace(/(\d),(\d)/g, "$1.$2");
+    const medidas = [];
+    const vistas = new Set();
+    const agregar = (m) => {
+      if (!m) return;
+      const clave = `${m.tipo}:${m.valor}`;
+      if (!vistas.has(clave)) {
+        vistas.add(clave);
+        medidas.push(m);
+      }
+    };
+
+    const re = /(\d+(?:\.\d+)?)[\s-]*(kgms?|kgs?|kilos?|grms?|grs?|gramos?|gr|kg|ml|cc|ltrs?|lts?|litros?|lt|g|l)(?![a-z0-9])/g;
+    let match;
+    while ((match = re.exec(limpio)) !== null) {
+      agregar(normalizarMedida(parseFloat(match[1]), match[2]));
+    }
+    if (/\bx\s*kg\b/.test(limpio)) {
+      agregar({ tipo: "peso", valor: 1000 });
+    }
+    return medidas;
+  }
+
+  function obtenerMeta(item) {
+    let meta = metaCache.get(item);
+    if (meta) return meta;
+    const nom = norm(item[1]);
+    const mrc = norm(item[2]);
+    const pres = norm(item[5]);
+    const ean = item[0];
+    meta = {
+      nom,
+      textoCompleto: `${nom} ${mrc} ${pres} ${ean}`,
+      medidas: extraerMedidasProducto(`${pres} ${nom}`),
+    };
+    metaCache.set(item, meta);
+    return meta;
+  }
+
+  function parsearConsulta(q) {
+    let resto = (q || "").replace(/(\d),(\d)/g, "$1.$2");
+    const medidasReq = [];
+
+    // 1. Fracciones mixtas: "1 1/2 kg", "1 1/2 l"
+    resto = resto.replace(
+      /(^|[\s,(])(?:(?:de|por)\s+|x\s*)?(\d+)\s+1\/2[\s-]*(kgms?|kgs?|kilos?|k|ltrs?|lts?|litros?|lt|l)(?=$|[\s.,;)\/-])/g,
+      (_, sep, ent, uni) => {
+        const m = normalizarMedida(parseInt(ent, 10) + 0.5, uni);
+        if (m) medidasReq.push(m);
+        return sep || " ";
+      }
+    );
+
+    // 2. Fracciones simples: "1/2 kg", "1/4 kg", "3/4 l"
+    resto = resto.replace(
+      /(^|[\s,(])(?:(?:de|por)\s+|x\s*)?(1\/2|1\/4|3\/4)[\s-]*(kgms?|kgs?|kilos?|k|ltrs?|lts?|litros?|lt|l)(?=$|[\s.,;)\/-])/g,
+      (_, sep, frac, uni) => {
+        const num = frac === "1/2" ? 0.5 : frac === "1/4" ? 0.25 : 0.75;
+        const m = normalizarMedida(num, uni);
+        if (m) medidasReq.push(m);
+        return sep || " ";
+      }
+    );
+
+    // 3. Expresiones verbales: "un kilo", "medio kilo", "un cuarto de kilo", "medio litro"
+    resto = resto.replace(
+      /(^|[\s,(])(?:(?:de|por)\s+|x\s*)?(?:(un|una)\s+)?(cuarto|medio|media|un|una)\s+(?:de\s+)?(kgms?|kgs?|kilos?|ltrs?|lts?|litros?|lt|l)(?=$|[\s.,;)\/-])/g,
+      (_, sep, _art, cant, uni) => {
+        const num = cant === "cuarto" ? 0.25 : (cant === "medio" || cant === "media") ? 0.5 : 1;
+        const m = normalizarMedida(num, uni);
+        if (m) medidasReq.push(m);
+        return sep || " ";
+      }
+    );
+
+    // 4. Expresiones numéricas: "1k", "1 kg", "1000 gr", "500g", "1.5 l", "1000 ml", "1000 cc"
+    resto = resto.replace(
+      /(^|[\s,(])(?:(?:de|por)\s+|x\s*)?(\d+(?:\.\d+)?)[\s-]*(kgms?|kgs?|kilos?|k|grms?|grs?|gramos?|gr|g|ltrs?|lts?|litros?|lt|l|ml|cc)(?=$|[\s.,;)\/-])/g,
+      (_, sep, numStr, uni) => {
+        const m = normalizarMedida(parseFloat(numStr), uni);
+        if (m) {
+          if (uni === "k") m.fallbackToken = `${numStr}k`;
+          medidasReq.push(m);
+        }
+        return sep || " ";
+      }
+    );
+
+    const textTokens = resto
+      .replace(/[.,;()]+/g, " ")
+      .trim()
+      .split(/\s+/)
+      .filter((t) => /[a-z0-9]/.test(t));
+
+    return { textTokens, medidasReq };
+  }
+
+  function coincideMedida(medidasProd, req, textoCompleto) {
+    const tol = Math.max(1, req.valor * 0.005);
+    if (medidasProd.some((m) => m.tipo === req.tipo && Math.abs(m.valor - req.valor) <= tol)) {
+      return true;
+    }
+    if (req.fallbackToken) {
+      const escaped = req.fallbackToken.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      return new RegExp(`\\b${escaped}\\b`).test(textoCompleto);
+    }
+    return false;
+  }
+
   function procesarHits(seleccion, mapa) {
     const hits = [];
     let fuera = 0;
@@ -200,7 +341,7 @@
     const empresas = Array.from(
       new Set(filtrados.map((h) => h.cadena).filter(Boolean))
     ).sort((a, b) => a.localeCompare(b, "es"));
-    return { hits: filtrados.slice(0, MAX), empresas, fuera };
+    return { hits: filtrados, empresas, fuera };
   }
 
   function filtrar(indices, q, mapa) {
@@ -223,41 +364,50 @@
       }
     }
 
-    const tokens = rawQ.split(/\s+/).filter(Boolean);
-    if (!tokens.length) return { hits: [], empresas: [], fuera: 0 };
+    const { textTokens, medidasReq } = parsearConsulta(rawQ);
+    if (!textTokens.length && !medidasReq.length) {
+      return { hits: [], empresas: [], fuera: 0 };
+    }
 
     // Expandir tokens con sinónimos (ej: "televisor" busca "smart tv", "led tv", "tv", "televisor")
-    const tokensGrupos = tokens.map((t) => {
+    const tokensGrupos = textTokens.map((t) => {
       const syns = SINONIMOS[t] || [t];
       return syns.map(norm);
     });
 
-    const primerGrupo = tokensGrupos[0];
-    const buscaSecundario = tokens.some((t) => TERMINOS_SECUNDARIOS.has(t));
+    const primerGrupo = tokensGrupos[0] || null;
+    const textoSinMedida = textTokens.join(" ");
+    const buscaSecundario = textTokens.some((t) => TERMINOS_SECUNDARIOS.has(t));
 
-    // 1. Encontrar todos los productos que contienen las palabras buscadas y puntuar relevancia
+    // 1. Encontrar todos los productos que contienen las palabras y medidas buscadas
     const candidatos = [];
     for (const item of indices) {
-      const nom = norm(item[1]);
-      const mrc = norm(item[2]);
-      const ean = item[0];
+      const meta = obtenerMeta(item);
       const cat = item[4] || "";
-      const textoCompleto = nom + " " + mrc + " " + ean;
 
-      // Cada token (o alguno de sus sinónimos) debe figurar en el texto
-      const coincide = tokensGrupos.every((grupo) =>
-        grupo.some((syn) => textoCompleto.includes(syn))
+      // Cada token de texto (o alguno de sus sinónimos) debe figurar en el producto
+      const coincideTexto = tokensGrupos.every((grupo) =>
+        grupo.some((syn) => meta.textoCompleto.includes(syn))
       );
-      if (!coincide) continue;
+      if (!coincideTexto) continue;
 
-      // Es prefijo si el nombre comienza con la búsqueda o con el primer término/sinónimo
-      const esPrefijo =
-        nom.startsWith(q) ||
-        primerGrupo.some((syn) =>
-          nom.startsWith(syn + " ") || nom.startsWith(syn) || nom === syn
-        );
+      // Cada medida solicitada (peso/volumen) debe coincidir por equivalencia
+      const coincideMedidas = medidasReq.every((req) =>
+        coincideMedida(meta.medidas, req, meta.textoCompleto)
+      );
+      if (!coincideMedidas) continue;
 
-      const esDerivado = !buscaSecundario && (RE_ACCESORIO_DERIVADO.test(nom) || (CATS_SECUNDARIAS.has(cat) && !esPrefijo));
+      // Es prefijo si el nombre comienza con el término principal/sinónimo
+      const esPrefijo = Boolean(
+        primerGrupo && (
+          meta.nom.startsWith(textoSinMedida) ||
+          primerGrupo.some((syn) =>
+            meta.nom.startsWith(syn + " ") || meta.nom.startsWith(syn) || meta.nom === syn
+          )
+        )
+      );
+
+      const esDerivado = !buscaSecundario && (RE_ACCESORIO_DERIVADO.test(meta.nom) || (CATS_SECUNDARIAS.has(cat) && !esPrefijo));
       let tier = 1;
       if (esDerivado) {
         tier = 2;
@@ -289,6 +439,8 @@
       : `Resultados para “${texto}”`;
     nota.textContent = "";
     tabla.hidden = true;
+    if (masWrap) masWrap.hidden = true;
+    ultimoEstado = null;
     empresas.hidden = true;
     empresasLista.innerHTML = "";
 
@@ -314,44 +466,58 @@
     }
   }
 
-  function pintar(texto, hits, ctx) {
-    if (!hits.length) {
-      pintarVacio(texto, ctx);
-      return;
-    }
+  function renderFila(h) {
+    const ean = h.item[0];
+    const nombre = h.item[1];
+    const presentacion = h.item[5] || "";
+    const precio = h.precio
+      ? (h.local ? pesos(h.precio) : `desde ${pesos(h.precio)}`)
+      : "—";
+    const url = `/precios/producto/${encodeURIComponent(ean)}/`;
+    const subDetalles = [presentacion, h.cadena, h.direccion].filter(Boolean).map(esc).join(" · ");
+    return `<tr>
+      <td class="col-prod">
+        <a class="prod-nombre" href="${url}">${esc(nombre)}</a>
+        ${subDetalles ? `<span class="prod-sub-movil">${subDetalles}</span>` : ""}
+      </td>
+      <td class="col-pres">${esc(presentacion || "—")}</td>
+      <td class="col-cadena">${esc(h.cadena || "—")}</td>
+      <td class="col-dir">${esc(h.direccion || "—")}</td>
+      <td class="num col-precio"><a class="precio-lista" href="${url}">${precio}</a></td>
+    </tr>`;
+  }
 
+  function actualizarVistaResultados() {
+    if (!ultimoEstado) return;
+    const { texto, hits, ctx, mostrados } = ultimoEstado;
     const displayTexto = (/^\d{6,14}$/.test(texto) && hits.length === 1) ? hits[0].item[1] : texto;
     titulo.textContent = ctx.conZona
       ? `“${displayTexto}” en ${zona.nombre}`
       : `“${displayTexto}” en todo el país`;
-    nota.textContent = ctx.conZona
-      ? "Proveedor y dirección del local más barato de tu zona. Ordenado de menor a mayor precio."
-      : "Proveedor del precio mínimo nacional. Elegí tu localidad para ver también la dirección. Ordenado de menor a mayor precio.";
 
-    cuerpo.innerHTML = hits.map((h) => {
-      const ean = h.item[0];
-      const nombre = h.item[1];
-      const presentacion = h.item[5] || "";
-      const precio = h.precio
-        ? (h.local ? pesos(h.precio) : `desde ${pesos(h.precio)}`)
-        : "—";
-      const url = `/precios/producto/${encodeURIComponent(ean)}/`;
-      const subDetalles = [presentacion, h.cadena, h.direccion].filter(Boolean).map(esc).join(" · ");
-      return `<tr>
-        <td class="col-prod">
-          <a class="prod-nombre" href="${url}">${esc(nombre)}</a>
-          ${subDetalles ? `<span class="prod-sub-movil">${subDetalles}</span>` : ""}
-        </td>
-        <td class="col-pres">${esc(presentacion || "—")}</td>
-        <td class="col-cadena">${esc(h.cadena || "—")}</td>
-        <td class="col-dir">${esc(h.direccion || "—")}</td>
-        <td class="num col-precio"><a class="precio-lista" href="${url}">${precio}</a></td>
-      </tr>`;
-    }).join("");
+    const total = hits.length;
+    const prefijoConteo = total > mostrados
+      ? `Mostrando ${mostrados} de ${total} resultados.`
+      : `${total} ${total === 1 ? "resultado" : "resultados"}.`;
+    nota.textContent = ctx.conZona
+      ? `${prefijoConteo} Proveedor y dirección del local más barato de tu zona. Ordenado de menor a mayor precio.`
+      : `${prefijoConteo} Proveedor del precio mínimo nacional. Elegí tu localidad para ver también la dirección. Ordenado de menor a mayor precio.`;
+
+    cuerpo.innerHTML = hits.slice(0, mostrados).map(renderFila).join("");
 
     tabla.hidden = false;
     vacio.hidden = true;
     vacio.innerHTML = "";
+
+    if (masWrap && masBtn) {
+      const restantes = total - mostrados;
+      if (restantes > 0) {
+        masBtn.textContent = `Ver más resultados (quedan ${restantes})`;
+        masWrap.hidden = false;
+      } else {
+        masWrap.hidden = true;
+      }
+    }
 
     // Desplegable con las empresas de la búsqueda: solo el nombre, y la
     // cantidad en la cabecera.
@@ -366,6 +532,28 @@
     }
 
     seccion.hidden = false;
+  }
+
+  function pintar(texto, hits, ctx) {
+    if (!hits.length) {
+      pintarVacio(texto, ctx);
+      return;
+    }
+    ultimoEstado = {
+      texto,
+      hits,
+      ctx,
+      mostrados: Math.min(MAX, hits.length),
+    };
+    actualizarVistaResultados();
+  }
+
+  if (masBtn) {
+    masBtn.addEventListener("click", () => {
+      if (!ultimoEstado) return;
+      ultimoEstado.mostrados = Math.min(ultimoEstado.hits.length, ultimoEstado.mostrados + PASO);
+      actualizarVistaResultados();
+    });
   }
 
   async function buscar() {

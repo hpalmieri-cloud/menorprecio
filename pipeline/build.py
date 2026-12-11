@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
+import stat
+import time
 import unicodedata
 from datetime import date, datetime
 from pathlib import Path
@@ -85,9 +88,9 @@ def slug_letra(texto: str) -> str:
 
 
 UNIDADES = {
-    "kg": "kg", "kgs": "kg", "kilo": "kg", "kilos": "kg",
+    "kg": "kg", "kgs": "kg", "kgm": "kg", "kgms": "kg", "kilo": "kg", "kilos": "kg",
     "g": "g", "gr": "g", "grs": "g", "grm": "g", "grms": "g",
-    "l": "l", "lt": "l", "lts": "l", "litro": "l", "litros": "l",
+    "l": "l", "lt": "l", "lts": "l", "ltr": "l", "ltrs": "l", "litro": "l", "litros": "l",
     "ml": "ml", "cc": "ml",
     "u": "u", "un": "u", "unid": "u", "unidades": "u",
 }
@@ -99,8 +102,8 @@ def presentacion(nombre: str, ean: str = "") -> str:
         return "1 kg"
     texto = (nombre or "").upper().replace(",", ".")
     medidas = re.findall(
-        r"(\d+(?:\.\d+)?)\s*"
-        r"(KGS?|KILOS?|GRMS?|GRS?|GR|KG|ML|CC|LTS?|LT|LITROS?|UNIDADES|UNID|UN|U|G|L)\b",
+        r"(\d+(?:\.\d+)?)[\s-]*"
+        r"(KGMS?|KGS?|KILOS?|GRMS?|GRS?|GR|KG|ML|CC|LTRS?|LTS?|LT|LITROS?|UNIDADES|UNID|UN|U|G|L)\b",
         texto,
     )
     if not medidas:
@@ -239,7 +242,7 @@ def cargar(con: duckdb.DuckDBPyConnection):
                 seleccion.append(p)
 
     # 2. Completar hasta FICHAS_MVP de manera equitativa por categoría
-    cuota_max = 1500
+    cuota_max = 2500
     restantes = [p for p in validos if p["ean"] not in seleccion_set]
     restantes.sort(key=lambda p: (-(p["n_sucursales"] or 0), p["precio_min"] or 0))
 
@@ -592,10 +595,38 @@ def escribir_localidades(con, localidades: list[dict], destino: Path) -> int:
 
 # ---------- render ----------
 
+def _limpiar_carpeta_segura(carpeta: Path) -> None:
+    """Limpia archivos y subcarpetas tolerando bloqueos transitorios de nube."""
+    for raiz, dirs, archivos in os.walk(carpeta, topdown=False):
+        raiz_p = Path(raiz)
+        for nombre in archivos:
+            ruta = raiz_p / nombre
+            try:
+                ruta.unlink(missing_ok=True)
+            except OSError:
+                try:
+                    os.chmod(ruta, stat.S_IWRITE)
+                    time.sleep(0.05)
+                    ruta.unlink(missing_ok=True)
+                except OSError:
+                    pass
+        for nombre in dirs:
+            ruta = raiz_p / nombre
+            try:
+                ruta.rmdir()
+            except OSError:
+                try:
+                    os.chmod(ruta, stat.S_IWRITE)
+                    time.sleep(0.05)
+                    ruta.rmdir()
+                except OSError:
+                    pass
+
+
 def main() -> None:
     if DIST.exists():
-        shutil.rmtree(DIST)
-    DIST.mkdir(parents=True)
+        _limpiar_carpeta_segura(DIST)
+    DIST.mkdir(parents=True, exist_ok=True)
 
     env = Environment(
         loader=FileSystemLoader(SITE / "templates"),
@@ -1032,7 +1063,7 @@ def main() -> None:
             (p["mejor_bandera"] or "").strip(),
         ])
     idx_dir = DIST / "datos" / "indice"
-    idx_dir.mkdir(parents=True)
+    idx_dir.mkdir(parents=True, exist_ok=True)
     for letra, arr in indices.items():
         (idx_dir / f"{letra}.json").write_text(
             json.dumps(arr, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
@@ -1086,7 +1117,9 @@ def main() -> None:
     ), encoding="utf-8")
 
     # --- assets y páginas fijas ---
-    shutil.copytree(SITE / "static", DIST / "assets")
+    shutil.copytree(SITE / "static", DIST / "assets", dirs_exist_ok=True)
+    if (SITE / "publicidad").exists():
+        shutil.copytree(SITE / "publicidad", DIST / "publicidad", dirs_exist_ok=True)
 
     (DIST / "robots.txt").write_text(
         f"User-agent: *\nAllow: /\nDisallow: /cdn-cgi/\nSitemap: {BASE_URL}/sitemap.xml\n",
@@ -1101,8 +1134,11 @@ def main() -> None:
 
     (DIST / "_headers").write_text(
         "/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n\n"
+        "/publicidad/*\n  Cache-Control: public, max-age=86400\n\n"
+        "/publicidad/anuncios.json\n  Cache-Control: public, max-age=300\n\n"
+        "/publicidad/ads.js\n  Cache-Control: public, max-age=300\n\n"
         "/datos/estadisticas/*\n  Cache-Control: public, max-age=3600\n  Access-Control-Allow-Origin: *\n\n"
-        "/datos/*\n  Cache-Control: public, max-age=3600\n\n"
+        "/datos/*\n  Cache-Control: public, max-age=3600\n  X-Robots-Tag: noindex\n\n"
         "/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n",
         encoding="utf-8",
     )

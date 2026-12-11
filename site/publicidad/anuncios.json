@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "actualizado": "2026-12-10T09:25:33-03:00",
+  "tracking_url": "https://publicador-clics.hpalmieri.workers.dev",
+  "anuncios": [
+    {
+      "id": "ad-fa4767109c",
+      "titulo": "Jamón crudo premium Papalia",
+      "alt": "Jamón crudo premium Papalia — con soporte de madera",
+      "url": "https://www.mercadolibre.com.ar/jamon-crudo-papalia-premium-y-soporte-de-madera/up/MLAU3365966713?utm_source=menorprecio&utm_medium=banner&utm_campaign=jam-n-crudo-premium-papalia",
+      "imagen_desktop": "/publicidad/img/ad-fa4767109c-desktop.jpg?v=20261209084408",
+      "imagen_mobile": "/publicidad/img/ad-fa4767109c-mobile.jpg?v=20261209084408",
+      "alcance": "nacional",
+      "provincias": [],
+      "localidades": [],
+      "fecha_baja": "2026-12-24",
+      "activo": true
+    }
+  ]
+}

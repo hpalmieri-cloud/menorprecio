@@ -50,6 +50,13 @@
         <span>Menor Precio</span>
       </a>
       <nav aria-label="Principal">
+        <a href="/" class="nav-pill nav-pill-busqueda">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"/>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          Búsqueda
+        </a>
         <a href="/precios/">Categorías</a>
         <a href="/ofertas/" class="nav-pill nav-pill-ofertas">Ofertas</a>
         <a href="/estadisticas/" class="nav-pill nav-pill-stats">Estadísticas</a>
@@ -91,6 +98,7 @@
   </header>
 
   <main id="contenido">
+    {% block ad_top %}<div id="mp-ad-slot" class="mp-ad-slot" hidden></div>{% endblock %}
     {% block contenido %}{% endblock %}
   </main>
 
@@ -119,6 +127,7 @@
     </div>
   </footer>
   <script src="/assets/zona.js?v={{ version }}" defer></script>
+  <script src="/publicidad/ads.js?v=2" defer></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

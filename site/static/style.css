@@ -74,15 +74,28 @@ a { color: var(--azul); }
   width: 30px; height: 30px; border-radius: 8px;
   background: var(--azul); color: #fff; font-size: 1rem; font-weight: 800;
 }
-.cabecera nav { display: flex; align-items: center; gap: .95rem; font-size: .92rem; flex-wrap: wrap; }
+.cabecera nav { display: flex; align-items: center; gap: .75rem; font-size: .92rem; flex-wrap: wrap; }
 .cabecera nav a { color: var(--tinta); text-decoration: none; white-space: nowrap; }
 .cabecera nav a:hover { color: var(--azul); text-decoration: underline; }
 .cabecera nav a.nav-pill {
+  display: inline-flex; align-items: center; gap: .3rem;
   padding: .24rem .62rem;
   border-radius: 999px;
   font-weight: 600;
   font-size: .84rem;
   transition: background-color .15s, border-color .15s, color .15s;
+}
+.cabecera nav a.nav-pill svg { flex-shrink: 0; }
+.cabecera nav a.nav-pill-busqueda {
+  background: var(--azul);
+  color: #fff;
+  border: 1px solid var(--azul);
+}
+.cabecera nav a.nav-pill-busqueda:hover {
+  background: #0d3852;
+  color: #fff;
+  border-color: #0d3852;
+  text-decoration: none;
 }
 .cabecera nav a.nav-pill-stats {
   background: var(--azul-claro);
@@ -433,6 +446,15 @@ body.con-zona .solo-zona { display: inline; }
   background: #fff; border: 1px solid var(--borde); border-radius: 999px;
 }
 .zona-boton:hover { background: var(--azul-claro); border-color: var(--azul); }
+.resultados-mas-wrap {
+  margin-top: 1rem;
+  text-align: center;
+}
+.resultados-mas-wrap .zona-boton {
+  padding: .5rem 1.25rem;
+  font-size: .9rem;
+  font-weight: 600;
+}
 .precio-sin-zona { color: var(--tinta-suave); font-weight: 400; font-size: .85em; }
 .fila-sin-zona td { color: var(--tinta-suave); }
 .lista-localidades {
@@ -935,6 +957,28 @@ body.con-zona .solo-zona { display: inline; }
   .tabla-stats-cat-evol .col-12m {
     display: none !important;
   }
+  .tabla-stats-cba-serie .col-estado,
+  .tabla-stats-cba-serie .col-dias,
+  .tabla-stats-cba-serie .col-fam,
+  .tabla-stats-cba-serie .col-var,
+  .tabla-stats-cba-serie .col-cal,
+  .tabla-stats-cba-serie .col-12m {
+    display: none !important;
+  }
+  .tabla-stats-cba-serie .sub-movil,
+  .tabla-stats-cba-items .sub-movil {
+    display: block;
+    font-size: .75rem;
+    color: var(--tinta-suave);
+    margin-top: .18rem;
+  }
+  .tabla-stats-cba-items .col-grupo,
+  .tabla-stats-cba-items .col-cant,
+  .tabla-stats-cba-items .col-punit,
+  .tabla-stats-cba-items .col-part,
+  .tabla-stats-cba-items .col-prod {
+    display: none !important;
+  }
   .grafico-caja {
     padding: .55rem .45rem;
   }
@@ -994,6 +1038,35 @@ body.con-zona .solo-zona { display: inline; }
   background: #fffdf5;
 }
 .tabla-stats-serie .sub-movil { display: none; }
+.tabla-stats-cba-serie .sub-movil,
+.tabla-stats-cba-items .sub-movil { display: none; }
+.cba-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+}
+.cba-detalle {
+  margin-top: 1.25rem;
+  background: var(--fondo-alt);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  padding: .75rem 1rem;
+}
+.cba-detalle summary {
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--azul);
+  font-size: .95rem;
+  list-style-position: inside;
+}
+.cba-detalle[open] summary {
+  margin-bottom: .85rem;
+}
+.tabla-stats-cba-items tfoot th {
+  background: #f3f7fa;
+  border-top: 2px solid var(--borde);
+  font-size: .9rem;
+}
 .enlace-mini {
   font-size: .78rem;
   font-weight: 650;

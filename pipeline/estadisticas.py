@@ -16,6 +16,12 @@ from pathlib import Path
 
 import duckdb
 
+from canasta_basica import (
+    FACTOR_FAMILIA_TIPO,
+    calcular_cba_diaria,
+    svg_composicion_cba,
+    svg_evolucion_cba,
+)
 from config import (
     ESTACIONES_SERVICIO,
     HISTORICO_DIR,
@@ -76,6 +82,27 @@ def _fmt_ars(v: float | None) -> str:
     if v is None:
         return "—"
     return "$" + f"{v:,.0f}".replace(",", ".")
+
+
+def _fmt_ars_signed(v: float | None) -> str:
+    if v is None:
+        return "—"
+    r = round(v)
+    if r > 0:
+        return "+$" + f"{r:,}".replace(",", ".")
+    if r < 0:
+        return "-$" + f"{abs(r):,}".replace(",", ".")
+    return "$0"
+
+
+def _fmt_cant(v: float, unidad: str) -> str:
+    if abs(v - round(v)) < 1e-6:
+        num = f"{round(v)}"
+    elif abs(v * 10 - round(v * 10)) < 1e-6:
+        num = f"{v:.1f}".replace(".", ",")
+    else:
+        num = f"{v:.2f}".replace(".", ",")
+    return f"{num} {unidad}"
 
 
 def _fmt_pct_signed(v: float | None, decimales: int = 2) -> str:
@@ -167,6 +194,12 @@ ARCHIVOS INCLUIDOS EN ESTE PAQUETE
 - serie_categorias_mensual.csv
     Evolucion mensual por rubro (indice Base 100, variacion mensual y
     acumulados).
+- canasta_basica_mensual.csv / canasta_basica.json
+    Evolucion mensual en pesos ($) de la Canasta Basica de Alimentos en
+    supermercados (valor mediana para 1 adulto equivalente y familia tipo x 3,09).
+- canasta_basica_detalle.csv
+    Desglose de los 31 rubros alimentarios de referencia con cantidades mensuales,
+    precio mediana por kg/litro y subtotal en pesos.
 - cierres/cierre_YYYY-MM.json
     Cierre mensual oficial congelado para cada mes cerrado.
 
@@ -196,6 +229,12 @@ METODOLOGIA RESUMIDA
   mismo producto, y se toma la mediana de esos cocientes multiplicada por 100.
 - Promociones: el porcentaje de ofertas con promo refleja unicamente las filas
   donde el comercio informo precio promocional en el archivo oficial del SEPA.
+- Canasta Basica de Alimentos en supermercados (valor mediana): utiliza las
+  cantidades mensuales de referencia de la CBA del INDEC (Metodologia N 22, GBA,
+  1 adulto equivalente y factor 3,09 para familia tipo de 4 personas) valuadas
+  al precio mediana por kg o litro informado en supermercados del SEPA. No
+  incluye comercios de barrio ni descuentos bancarios, por lo que no reemplaza
+  la linea de indigencia oficial del INDEC.
 
 AVISO IMPORTANTE
 ----------------
@@ -837,6 +876,8 @@ def generar_estadisticas(
         "pct_registros_con_promo_fmt": _fmt_pct(pct_promo_global),
     }
 
+    cba_diaria = calcular_cba_diaria(con=con, productos_source=PRODUCTOS_PARQUET)
+
     hist_raw = actualizar_historico(
         con=con,
         historico_dir=historico_dir,
@@ -847,6 +888,7 @@ def generar_estadisticas(
         por_cadena=por_cadena,
         nombres_categoria=nombres_categoria,
         categorias_canasta=CATEGORIAS_CANASTA,
+        canasta_basica=cba_diaria,
     )
 
     con.execute("DROP TABLE IF EXISTS _stats_ref")
@@ -1038,9 +1080,12 @@ def generar_estadisticas(
     archivos_escritos.append(("serie_categorias_mensual.csv", p_serie_cat_csv, sz_serie_cat_csv))
 
     cierres_pub_dir = destino / "cierres"
-    if cierres_pub_dir.exists():
-        shutil.rmtree(cierres_pub_dir)
     cierres_pub_dir.mkdir(parents=True, exist_ok=True)
+    for viejo in cierres_pub_dir.glob("*.json"):
+        try:
+            viejo.unlink(missing_ok=True)
+        except OSError:
+            pass
     for c in serie_cerrada:
         src_c = historico_dir / "cierres" / f"{c['periodo']}.json"
         if src_c.exists():
@@ -1093,6 +1138,146 @@ def generar_estadisticas(
     serie_json_bytes = json.dumps(serie_json_payload, ensure_ascii=False, indent=2).encode("utf-8")
     p_serie_json.write_bytes(serie_json_bytes)
     archivos_escritos.append(("serie_mensual.json", p_serie_json, len(serie_json_bytes)))
+
+    # 7c. Exportables de Canasta Básica de Alimentos en supermercados (valor mediana en $)
+    serie_cba_cerrada = [
+        c for c in serie_cerrada if isinstance(c.get("canasta_basica_mes"), dict)
+    ]
+    cba_mensual_csv = []
+    for c in serie_cba_cerrada:
+        cb = c["canasta_basica_mes"]
+        cba_mensual_csv.append({
+            "periodo": c["periodo"],
+            "anio": c["anio"],
+            "mes": c["mes"],
+            "estado": "cerrado",
+            "dias_con_cba": cb.get("dias_con_cba", c["dias_relevados"]),
+            "fecha_desde": c["fecha_desde"],
+            "fecha_hasta": c["fecha_hasta"],
+            "items_relevados": cb["items_relevados"],
+            "total_adulto_equivalente_ars": cb["total_adulto_equivalente_ars"],
+            "total_familia_tipo_ars": cb["total_familia_tipo_ars"],
+            "factor_familia_tipo": cb.get("factor_familia_tipo", FACTOR_FAMILIA_TIPO),
+            "var_mensual_ars": cb["var_mensual_ars"] if cb.get("var_mensual_ars") is not None else "",
+            "var_mensual_pct": cb["var_mensual_pct"] if cb.get("var_mensual_pct") is not None else "",
+            "acum_anio_calendario_pct": cb["acum_anio_calendario_pct"] if cb.get("acum_anio_calendario_pct") is not None else "",
+            "acum_12m_corridos_pct": cb["acum_12m_corridos_pct"] if cb.get("acum_12m_corridos_pct") is not None else "",
+            "acum_desde_inicio_pct": cb["acum_desde_inicio_pct"] if cb.get("acum_desde_inicio_pct") is not None else "",
+            "fuente": FUENTE_CORTO,
+        })
+
+    cba_mes_curso = (
+        mes_en_curso.get("canasta_basica_mes")
+        if mes_en_curso and isinstance(mes_en_curso.get("canasta_basica_mes"), dict)
+        else None
+    )
+    if cba_mes_curso:
+        cba_mensual_csv.append({
+            "periodo": mes_en_curso["periodo"],
+            "anio": mes_en_curso["anio"],
+            "mes": mes_en_curso["mes"],
+            "estado": "en_curso_provisorio",
+            "dias_con_cba": cba_mes_curso.get("dias_con_cba", mes_en_curso["dias_relevados"]),
+            "fecha_desde": mes_en_curso["fecha_desde"],
+            "fecha_hasta": mes_en_curso["fecha_hasta"],
+            "items_relevados": cba_mes_curso["items_relevados"],
+            "total_adulto_equivalente_ars": cba_mes_curso["total_adulto_equivalente_ars"],
+            "total_familia_tipo_ars": cba_mes_curso["total_familia_tipo_ars"],
+            "factor_familia_tipo": cba_mes_curso.get("factor_familia_tipo", FACTOR_FAMILIA_TIPO),
+            "var_mensual_ars": cba_mes_curso["var_mensual_ars"] if cba_mes_curso.get("var_mensual_ars") is not None else "",
+            "var_mensual_pct": cba_mes_curso["var_mensual_pct"] if cba_mes_curso.get("var_mensual_pct") is not None else "",
+            "acum_anio_calendario_pct": cba_mes_curso["acum_anio_calendario_pct"] if cba_mes_curso.get("acum_anio_calendario_pct") is not None else "",
+            "acum_12m_corridos_pct": cba_mes_curso["acum_12m_corridos_pct"] if cba_mes_curso.get("acum_12m_corridos_pct") is not None else "",
+            "acum_desde_inicio_pct": cba_mes_curso["acum_desde_inicio_pct"] if cba_mes_curso.get("acum_desde_inicio_pct") is not None else "",
+            "fuente": FUENTE_CORTO,
+        })
+
+    p_cba_mensual_csv = destino / "canasta_basica_mensual.csv"
+    sz_cba_mensual_csv = _escribir_csv(
+        p_cba_mensual_csv,
+        [
+            "periodo", "anio", "mes", "estado", "dias_con_cba", "fecha_desde", "fecha_hasta",
+            "items_relevados", "total_adulto_equivalente_ars", "total_familia_tipo_ars",
+            "factor_familia_tipo", "var_mensual_ars", "var_mensual_pct",
+            "acum_anio_calendario_pct", "acum_12m_corridos_pct", "acum_desde_inicio_pct",
+            "fuente",
+        ],
+        cba_mensual_csv,
+    )
+    archivos_escritos.append(("canasta_basica_mensual.csv", p_cba_mensual_csv, sz_cba_mensual_csv))
+
+    cba_items_ordenados = sorted(
+        cba_diaria["items"],
+        key=lambda it: (-float(it.get("subtotal_ars") or 0.0), it["nombre"]),
+    )
+    cba_detalle_csv = [
+        {
+            "fecha_relevamiento": fecha_iso,
+            "slug": it["slug"],
+            "alimento": it["nombre"],
+            "grupo": it["grupo"],
+            "cantidad_mensual": it["cantidad_mensual"],
+            "unidad": it["unidad"],
+            "precio_mediana_unit_ars": it["precio_mediana_unit_ars"] if it["precio_mediana_unit_ars"] is not None else "",
+            "subtotal_adulto_equivalente_ars": it["subtotal_ars"],
+            "participacion_pct": it["participacion_pct"],
+            "productos_relevados": it["productos_relevados"],
+            "fuente": FUENTE_CORTO,
+        }
+        for it in cba_items_ordenados
+    ]
+    p_cba_detalle_csv = destino / "canasta_basica_detalle.csv"
+    sz_cba_detalle_csv = _escribir_csv(
+        p_cba_detalle_csv,
+        [
+            "fecha_relevamiento", "slug", "alimento", "grupo", "cantidad_mensual", "unidad",
+            "precio_mediana_unit_ars", "subtotal_adulto_equivalente_ars", "participacion_pct",
+            "productos_relevados", "fuente",
+        ],
+        cba_detalle_csv,
+    )
+    archivos_escritos.append(("canasta_basica_detalle.csv", p_cba_detalle_csv, sz_cba_detalle_csv))
+
+    cba_json_payload = {
+        "generado_en": datetime.now().isoformat(timespec="seconds"),
+        "fecha_ultimo_relevamiento": fecha_iso,
+        "fuente": FUENTE_CORTO,
+        "licencia_url": LICENCIA_URL,
+        "metodologia": {
+            "referencia_cantidades": cba_diaria["referencia"],
+            "factor_familia_tipo": FACTOR_FAMILIA_TIPO,
+            "valuacion": "Mediana del precio por kg o litro en supermercados del SEPA (sin comercios de cercanía ni descuentos bancarios)",
+            "nota": "Este indicador mide el costo de la canasta en supermercados y no reemplaza ni replica la línea de indigencia oficial del INDEC.",
+        },
+        "actual": cba_diaria,
+        "mes_en_curso": (
+            {
+                "periodo": mes_en_curso["periodo"],
+                "etiqueta": mes_en_curso["etiqueta"],
+                "estado": "en_curso",
+                **cba_mes_curso,
+            }
+            if cba_mes_curso
+            else None
+        ),
+        "serie_mensual": [
+            {
+                "periodo": c["periodo"],
+                "anio": c["anio"],
+                "mes": c["mes"],
+                "etiqueta": c["etiqueta"],
+                "estado": "cerrado",
+                "fecha_desde": c["fecha_desde"],
+                "fecha_hasta": c["fecha_hasta"],
+                **c["canasta_basica_mes"],
+            }
+            for c in serie_cba_cerrada
+        ],
+    }
+    p_cba_json = destino / "canasta_basica.json"
+    cba_json_bytes = json.dumps(cba_json_payload, ensure_ascii=False, indent=2).encode("utf-8")
+    p_cba_json.write_bytes(cba_json_bytes)
+    archivos_escritos.append(("canasta_basica.json", p_cba_json, len(cba_json_bytes)))
 
     resumen_payload = {
         "fecha_relevamiento": fecha_iso,
@@ -1159,6 +1344,15 @@ def generar_estadisticas(
             "resumen_anual": hist_raw["resumen_anual"],
             "serie_url": f"{base_url}/datos/estadisticas/serie_mensual.json",
         },
+        "canasta_basica_alimentaria": {
+            "total_adulto_equivalente_ars": cba_diaria["total_adulto_equivalente_ars"],
+            "total_familia_tipo_ars": cba_diaria["total_familia_tipo_ars"],
+            "factor_familia_tipo": FACTOR_FAMILIA_TIPO,
+            "items_relevados": cba_diaria["items_relevados"],
+            "items_totales": cba_diaria["items_totales"],
+            "meses_cerrados": len(serie_cba_cerrada),
+            "json_url": f"{base_url}/datos/estadisticas/canasta_basica.json",
+        },
     }
     p_json = destino / "resumen.json"
     json_bytes = json.dumps(resumen_payload, ensure_ascii=False, indent=2).encode("utf-8")
@@ -1205,6 +1399,36 @@ def generar_estadisticas(
             "formato": "CSV (Excel)",
             "tamano": _fmt_tamano(sz_serie_cat_csv),
             "filas": f"{len(serie_categorias_csv)} registros",
+            "destacado": False,
+        },
+        {
+            "titulo": "Canasta Básica de Alimentos — serie mensual",
+            "descripcion": "Evolución mensual en pesos ($) a valor mediana para 1 adulto equivalente y familia tipo de 4 personas (× 3,09), con variaciones.",
+            "archivo": "canasta_basica_mensual.csv",
+            "url": "/datos/estadisticas/canasta_basica_mensual.csv",
+            "formato": "CSV (Excel)",
+            "tamano": _fmt_tamano(sz_cba_mensual_csv),
+            "filas": f"{len(cba_mensual_csv)} períodos",
+            "destacado": False,
+        },
+        {
+            "titulo": "Canasta Básica — detalle de 31 alimentos",
+            "descripcion": "Cantidades mensuales de referencia (INDEC), precio mediana actual por kg/L y subtotal en pesos de cada alimento en supermercados.",
+            "archivo": "canasta_basica_detalle.csv",
+            "url": "/datos/estadisticas/canasta_basica_detalle.csv",
+            "formato": "CSV (Excel)",
+            "tamano": _fmt_tamano(sz_cba_detalle_csv),
+            "filas": f"{len(cba_detalle_csv)} alimentos",
+            "destacado": False,
+        },
+        {
+            "titulo": "Canasta Básica en JSON",
+            "descripcion": "Valor actual, composición por rubro alimentario y serie mensual completa de la CBA en formato abierto.",
+            "archivo": "canasta_basica.json",
+            "url": "/datos/estadisticas/canasta_basica.json",
+            "formato": "JSON",
+            "tamano": _fmt_tamano(len(cba_json_bytes)),
+            "filas": "API estática",
             "destacado": False,
         },
         {
@@ -1317,6 +1541,12 @@ def generar_estadisticas(
              "contentUrl": f"{base_url}/datos/estadisticas/serie_categorias_mensual.csv"},
             {"@type": "DataDownload", "encodingFormat": "application/json",
              "contentUrl": f"{base_url}/datos/estadisticas/serie_mensual.json"},
+            {"@type": "DataDownload", "encodingFormat": "text/csv",
+             "contentUrl": f"{base_url}/datos/estadisticas/canasta_basica_mensual.csv"},
+            {"@type": "DataDownload", "encodingFormat": "text/csv",
+             "contentUrl": f"{base_url}/datos/estadisticas/canasta_basica_detalle.csv"},
+            {"@type": "DataDownload", "encodingFormat": "application/json",
+             "contentUrl": f"{base_url}/datos/estadisticas/canasta_basica.json"},
             {"@type": "DataDownload", "encodingFormat": "text/csv",
              "contentUrl": f"{base_url}/datos/estadisticas/estadisticas_categorias.csv"},
             {"@type": "DataDownload", "encodingFormat": "text/csv",
@@ -1529,10 +1759,153 @@ def generar_estadisticas(
     svg_brechas_cat = svg_brechas_categorias(por_categoria)
     svg_indice_prov = svg_indice_provincias(por_provincia)
 
+    # 9. Contexto HTML de Canasta Básica de Alimentos (valor mediana en $)
+    cba_filas_mensuales = []
+    if cba_mes_curso:
+        cba_filas_mensuales.append({
+            "periodo": mes_en_curso["periodo"],
+            "etiqueta": mes_en_curso["etiqueta"],
+            "es_en_curso": True,
+            "estado_label": "En curso · provisorio",
+            "dias_con_cba": cba_mes_curso.get("dias_con_cba", mes_en_curso["dias_relevados"]),
+            "total_ae_fmt": _fmt_ars(cba_mes_curso["total_adulto_equivalente_ars"]),
+            "total_familia_fmt": _fmt_ars(cba_mes_curso["total_familia_tipo_ars"]),
+            "var_mensual": cba_mes_curso.get("var_mensual_pct"),
+            "var_mensual_fmt": _fmt_pct_signed(cba_mes_curso.get("var_mensual_pct"), 2),
+            "var_mensual_ars_fmt": _fmt_ars_signed(cba_mes_curso.get("var_mensual_ars")),
+            "acum_anio_calendario": cba_mes_curso.get("acum_anio_calendario_pct"),
+            "acum_anio_calendario_fmt": _fmt_pct_signed(cba_mes_curso.get("acum_anio_calendario_pct"), 2),
+            "acum_12m_corridos": cba_mes_curso.get("acum_12m_corridos_pct"),
+            "acum_12m_corridos_fmt": _fmt_pct_signed(cba_mes_curso.get("acum_12m_corridos_pct"), 2),
+        })
+
+    for c in reversed(serie_cba_cerrada):
+        cb = c["canasta_basica_mes"]
+        cba_filas_mensuales.append({
+            "periodo": c["periodo"],
+            "etiqueta": c["etiqueta"],
+            "es_en_curso": False,
+            "estado_label": "Cerrado",
+            "dias_con_cba": cb.get("dias_con_cba", c["dias_relevados"]),
+            "total_ae_fmt": _fmt_ars(cb["total_adulto_equivalente_ars"]),
+            "total_familia_fmt": _fmt_ars(cb["total_familia_tipo_ars"]),
+            "var_mensual": cb.get("var_mensual_pct"),
+            "var_mensual_fmt": _fmt_pct_signed(cb.get("var_mensual_pct"), 2),
+            "var_mensual_ars_fmt": _fmt_ars_signed(cb.get("var_mensual_ars")),
+            "acum_anio_calendario": cb.get("acum_anio_calendario_pct"),
+            "acum_anio_calendario_fmt": _fmt_pct_signed(cb.get("acum_anio_calendario_pct"), 2),
+            "acum_12m_corridos": cb.get("acum_12m_corridos_pct"),
+            "acum_12m_corridos_fmt": _fmt_pct_signed(cb.get("acum_12m_corridos_pct"), 2),
+        })
+
+    ultimo_cierre_cba = serie_cba_cerrada[-1] if serie_cba_cerrada else None
+    kpi_cba_ae = {
+        "valor": _fmt_ars(cba_diaria["total_adulto_equivalente_ars"]),
+        "detalle": f"1 Adulto Equivalente · {cba_diaria['items_relevados']}/{cba_diaria['items_totales']} alimentos",
+        "clase": "",
+    }
+    kpi_cba_familia = {
+        "valor": _fmt_ars(cba_diaria["total_familia_tipo_ars"]),
+        "detalle": "Familia tipo de 4 integrantes (× 3,09)",
+        "clase": "",
+    }
+    if ultimo_cierre_cba:
+        uc_cb = ultimo_cierre_cba["canasta_basica_mes"]
+        if uc_cb.get("var_mensual_pct") is not None:
+            kpi_cba_var = {
+                "valor": _fmt_pct_signed(uc_cb["var_mensual_pct"], 2),
+                "detalle": f"{ultimo_cierre_cba['etiqueta']} ({_fmt_ars_signed(uc_cb.get('var_mensual_ars'))})",
+                "clase": "var-sube" if uc_cb["var_mensual_pct"] > 0 else ("var-baja" if uc_cb["var_mensual_pct"] < 0 else ""),
+            }
+        else:
+            kpi_cba_var = {
+                "valor": "Mes base",
+                "detalle": f"{ultimo_cierre_cba['etiqueta']} (primer cierre con CBA)",
+                "clase": "",
+            }
+
+        if uc_cb.get("acum_12m_corridos_pct") is not None:
+            kpi_cba_acum = {
+                "valor": _fmt_pct_signed(uc_cb["acum_12m_corridos_pct"], 2),
+                "detalle": f"12 meses corridos a {ultimo_cierre_cba['etiqueta']}",
+                "clase": "var-sube" if uc_cb["acum_12m_corridos_pct"] > 0 else ("var-baja" if uc_cb["acum_12m_corridos_pct"] < 0 else ""),
+            }
+        elif uc_cb.get("acum_anio_calendario_pct") is not None:
+            kpi_cba_acum = {
+                "valor": _fmt_pct_signed(uc_cb["acum_anio_calendario_pct"], 2),
+                "detalle": f"Año {ultimo_cierre_cba['anio']} a {ultimo_cierre_cba['etiqueta']}",
+                "clase": "var-sube" if uc_cb["acum_anio_calendario_pct"] > 0 else ("var-baja" if uc_cb["acum_anio_calendario_pct"] < 0 else ""),
+            }
+        else:
+            kpi_cba_acum = {
+                "valor": "—",
+                "detalle": "Arranca al sumar el segundo mes cerrado con CBA",
+                "clase": "",
+            }
+    else:
+        d_cba = cba_mes_curso.get("dias_con_cba", 1) if cba_mes_curso else 1
+        d_cba_txt = "día" if d_cba == 1 else "días"
+        et_curso = mes_en_curso["etiqueta"] if mes_en_curso else fecha_larga
+        kpi_cba_var = {
+            "valor": "Mes base",
+            "detalle": f"{et_curso} ({d_cba} {d_cba_txt} con CBA en curso)",
+            "clase": "",
+        }
+        kpi_cba_acum = {
+            "valor": "—",
+            "detalle": f"Comienza en enero {fecha.year + 1} contra cierre dic. {fecha.year}",
+            "clase": "",
+        }
+
+    cba_items_fmt = [
+        {
+            "slug": it["slug"],
+            "nombre": it["nombre"],
+            "grupo": it["grupo"],
+            "cantidad_fmt": _fmt_cant(it["cantidad_mensual"], it["unidad"]),
+            "unidad": it["unidad"],
+            "precio_unit_fmt": (
+                f"{_fmt_ars(it['precio_mediana_unit_ars'])}/{it['unidad']}"
+                if it["precio_mediana_unit_ars"] is not None
+                else "—"
+            ),
+            "subtotal_fmt": _fmt_ars(it["subtotal_ars"]),
+            "participacion_fmt": _fmt_pct(it["participacion_pct"], 1),
+            "productos_relevados": _fmt_entero(it["productos_relevados"]),
+        }
+        for it in cba_items_ordenados
+    ]
+
+    cba_ctx = {
+        "actual": {
+            "total_ae_fmt": _fmt_ars(cba_diaria["total_adulto_equivalente_ars"]),
+            "total_familia_fmt": _fmt_ars(cba_diaria["total_familia_tipo_ars"]),
+            "items_relevados": cba_diaria["items_relevados"],
+            "items_totales": cba_diaria["items_totales"],
+            "factor_familia_fmt": _fmt_num(FACTOR_FAMILIA_TIPO, 2),
+        },
+        "kpi_ae": kpi_cba_ae,
+        "kpi_familia": kpi_cba_familia,
+        "kpi_var_mensual": kpi_cba_var,
+        "kpi_acum": kpi_cba_acum,
+        "filas_mensuales": cba_filas_mensuales,
+        "items_detalle": cba_items_fmt,
+        "grupos": cba_diaria["grupos"],
+        "meses_cerrados_cba": len(serie_cba_cerrada),
+    }
+
+    svg_cba_evolucion = svg_evolucion_cba(serie_cba_cerrada)
+    svg_cba_composicion = svg_composicion_cba(
+        cba_diaria["grupos"], cba_diaria["total_adulto_equivalente_ars"]
+    )
+
     return {
         "panorama": panorama,
         "historico": historico_ctx,
+        "cba": cba_ctx,
         "svg_evolucion": svg_evolucion,
+        "svg_cba_evolucion": svg_cba_evolucion,
+        "svg_cba_composicion": svg_cba_composicion,
         "svg_brechas_cat": svg_brechas_cat,
         "svg_indice_prov": svg_indice_prov,
         "descargas": descargas,
