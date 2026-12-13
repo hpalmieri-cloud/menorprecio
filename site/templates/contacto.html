@@ -13,11 +13,8 @@
     </p>
 
     <div style="margin: 1.8rem 0;">
-      <form id="form-contacto" action="https://api.web3forms.com/submit" method="POST" style="background: var(--fondo-alt); border: 1px solid var(--borde); border-radius: var(--radio); padding: 1.6rem; box-shadow: 0 2px 6px rgba(0,0,0,0.03);">
-        <input type="hidden" name="access_key" value="45c8ff1b-86c6-48ad-bd10-2d41a4c08277">
-        <input type="hidden" name="subject" value="Nuevo mensaje desde Menor Precio">
-        <input type="hidden" name="from_name" value="Menor Precio Web">
-        <input type="checkbox" name="botcheck" style="display: none;">
+      <form id="form-contacto" action="https://menorprecio-email-sender.hpalmieri.workers.dev/contacto" method="POST" style="background: var(--fondo-alt); border: 1px solid var(--borde); border-radius: var(--radio); padding: 1.6rem; box-shadow: 0 2px 6px rgba(0,0,0,0.03);">
+        <input type="checkbox" name="botcheck" style="display: none;" tabindex="-1" autocomplete="off">
 
         <div style="margin-bottom: 1.1rem;">
           <label for="nombre" style="display: block; font-weight: 600; font-size: 0.95rem; margin-bottom: 0.35rem;">Tu Nombre</label>
@@ -90,7 +87,7 @@
       const object = Object.fromEntries(formData);
       const json = JSON.stringify(object);
 
-      fetch('https://api.web3forms.com/submit', {
+      fetch('https://menorprecio-email-sender.hpalmieri.workers.dev/contacto', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -99,16 +96,24 @@
         body: json
       })
       .then(async (response) => {
-        let res = await response.json();
-        if (response.status === 200) {
+        let res = null;
+        try {
+          res = await response.json();
+        } catch (err) {
+          res = null;
+        }
+        if (response.ok && res && res.ok) {
           resultado.style.background = '#e6f4ea';
           resultado.style.color = '#137333';
           resultado.innerText = '¡Muchas gracias! Tu mensaje fue enviado con éxito. Te responderemos a la brevedad.';
+          if (typeof gtag === 'function') {
+            gtag('event', 'contacto_enviado', { motivo: object.motivo || 'Sin especificar' });
+          }
           form.reset();
         } else {
           resultado.style.background = '#fce8e6';
           resultado.style.color = '#c5221f';
-          resultado.innerText = res.message || 'Ocurrió un error al enviar el formulario. Intentá nuevamente.';
+          resultado.innerText = (res && res.error) || 'Ocurrió un error al enviar el formulario. Intentá nuevamente o escribinos a hola@menorprecio.com.ar';
         }
       })
       .catch(error => {

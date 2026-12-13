@@ -21,12 +21,9 @@
     </p>
 
     <div style="margin: 1.6rem 0;">
-      <form id="form-baja" action="https://api.web3forms.com/submit" method="POST" style="background: var(--fondo-alt); border: 1px solid var(--borde); border-radius: var(--radio); padding: 1.5rem; box-shadow: 0 2px 6px rgba(0,0,0,0.03);">
-        <input type="hidden" name="access_key" value="45c8ff1b-86c6-48ad-bd10-2d41a4c08277">
-        <input type="hidden" name="subject" value="[BAJA DE CORREOS] Solicitud de desuscripción — Menor Precio">
-        <input type="hidden" name="from_name" value="Menor Precio - Bajas">
+      <form id="form-baja" action="https://menorprecio-email-sender.hpalmieri.workers.dev/baja" method="POST" style="background: var(--fondo-alt); border: 1px solid var(--borde); border-radius: var(--radio); padding: 1.5rem; box-shadow: 0 2px 6px rgba(0,0,0,0.03);">
         <input type="hidden" id="baja-fecha" name="fecha_solicitud" value="">
-        <input type="checkbox" name="botcheck" style="display: none;">
+        <input type="checkbox" name="botcheck" style="display: none;" tabindex="-1" autocomplete="off">
 
         <div style="margin-bottom: 1.1rem;">
           <label for="baja-email" style="display: block; font-weight: 600; font-size: 0.95rem; margin-bottom: 0.35rem;">
@@ -95,7 +92,7 @@
       const data = Object.fromEntries(new FormData(form));
       data.message = 'Solicitud de baja de lista de difusión para: ' + (data.email || '') + ' (Motivo: ' + (data.motivo || 'Sin especificar') + ')';
 
-      fetch('https://api.web3forms.com/submit', {
+      fetch('https://menorprecio-email-sender.hpalmieri.workers.dev/baja', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -104,8 +101,13 @@
         body: JSON.stringify(data)
       })
       .then(async (response) => {
-        const res = await response.json();
-        if (response.status === 200) {
+        let res = null;
+        try {
+          res = await response.json();
+        } catch (err) {
+          res = null;
+        }
+        if (response.ok && res && res.ok) {
           resultado.style.background = '#e6f4ea';
           resultado.style.color = '#137333';
           resultado.innerText = 'Listo, registramos tu baja. No volveremos a enviarte correos a ' + (data.email || 'esa dirección') + '.';
@@ -113,7 +115,7 @@
         } else {
           resultado.style.background = '#fce8e6';
           resultado.style.color = '#c5221f';
-          resultado.innerText = res.message || 'No pudimos registrar la solicitud. Escribinos a hola@menorprecio.com.ar y te damos de baja en el acto.';
+          resultado.innerText = (res && res.error) || 'No pudimos registrar la solicitud. Escribinos a hola@menorprecio.com.ar y te damos de baja en el acto.';
           btn.disabled = false;
           btn.style.opacity = '1';
           btn.innerText = 'Confirmar baja';
