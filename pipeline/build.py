@@ -80,6 +80,14 @@ def corto(texto: str, limite: int = 58) -> str:
     return (recorte + "…").title()
 
 
+def recortar(texto: str, limite: int) -> str:
+    texto = re.sub(r"\s+", " ", texto).strip()
+    if len(texto) <= limite:
+        return texto
+    recorte = texto[:limite - 1].rsplit(" ", 1)[0]
+    return (recorte or texto[:limite - 1]) + "…"
+
+
 def slug_letra(texto: str) -> str:
     base = unicodedata.normalize("NFD", texto)
     base = "".join(c for c in base if unicodedata.category(c) != "Mn").lower()
@@ -669,6 +677,7 @@ def main() -> None:
 
     ctx_base = {
         "fecha_larga": fecha_larga(fecha),
+        "fecha_iso": fecha.isoformat(),
         "version": datetime.now().strftime("%Y%m%d%H%M"),
         "total_productos": f"{len(productos):,}".replace(",", "."),
         "total_sucursales": f"{total_sucursales:,}".replace(",", "."),
@@ -757,7 +766,7 @@ def main() -> None:
     (DIST / "index.html").write_text(env.get_template("index.html").render(
         **ctx_base,
         ruta="/",
-        titulo="Menor Precio — ¿Dónde está más barato hoy? Precios de supermercados",
+        titulo="Menor Precio — Precios de supermercados en Argentina",
         descripcion=("Precios oficiales de supermercados de Argentina, actualizados "
                      "todos los días. Encontrá el mejor precio por producto, cadena y sucursal."),
         categorias=categorias_ctx,
@@ -831,10 +840,10 @@ def main() -> None:
     (guias_dir / "index.html").write_text(env.get_template("guias.html").render(
         **ctx_base,
         ruta="/guias/",
-        titulo="Guías prácticas para ahorrar en el supermercado — Menor Precio",
+        titulo="Guías para ahorrar en el supermercado — Menor Precio",
         descripcion=(
-            "Guías originales para consumidores en Argentina: cómo calcular promos 2do al 50% y 3x2, "
-            "cortes de carne por kilo, reclamos en caja, reduflación, electrodomésticos y SEPA."
+            "Guías prácticas para ahorrar en Argentina: promos 2do al 50% y 3x2, "
+            "cortes de carne por kilo, reclamos en caja, reduflación y SEPA."
         ),
         guias=GUIAS,
     ), encoding="utf-8")
@@ -846,11 +855,10 @@ def main() -> None:
         (g_dir / "index.html").write_text(env.get_template("guia.html").render(
             **ctx_base,
             ruta=f"/guias/{g['slug']}/",
-            titulo=f"{g['titulo']} — Menor Precio",
-            descripcion=g["descripcion"],
+            titulo=f"{recortar(g['titulo'], 45)} — Menor Precio",
+            descripcion=recortar(g["descripcion"], 158),
             guia=g,
             relacionadas=relacionadas,
-            fecha_iso=fecha.isoformat(),
         ), encoding="utf-8")
 
     for nombre, archivo, ruta, titulo, desc, extra in [
@@ -858,7 +866,7 @@ def main() -> None:
          "Qué datos usa Menor Precio y cómo se gestionan cookies, analítica y publicidad.", {}),
         ("terminos", "terminos.html", "/terminos", "Términos y condiciones — Menor Precio",
          "Condiciones de uso, origen de los datos SEPA, licencias y alcance informativo de Menor Precio.", {}),
-        ("contacto", "contacto.html", "/contacto", "Contacto — Menor Precio",
+        ("contacto", "contacto.html", "/contacto", "Contacto y reportes de precios — Menor Precio",
          "Escribinos por precios mal informados, productos faltantes o cadenas ausentes.", {}),
         ("baja", "baja.html", "/baja", "Baja de correos — Menor Precio",
          "Solicitá la baja de correos y comunicaciones de Menor Precio.", {"sin_adsense": True, "noindex": True}),
@@ -938,10 +946,9 @@ def main() -> None:
         (destino / "index.html").write_text(env.get_template("producto.html").render(
             **ctx_base,
             ruta=f"/precios/producto/{p['ean']}/",
-            titulo=f"{corto(p['nombre'], 60)} — precios por cadena y localidad | Menor Precio",
-            descripcion=(f"Precios de {corto(p['nombre'], 70).lower()} desde {ars(pmin)} en supermercados de "
-                         f"Argentina, comparables por cadena, provincia y localidad. "
-                         f"Datos del SEPA al {fecha_larga(fecha)}."),
+            titulo=f"{corto(p['nombre'], 38)} — Menor Precio",
+            descripcion=(f"Precio de {corto(p['nombre'], 46).lower()} desde {ars(pmin)} en supermercados de "
+                         f"Argentina. Compará por cadena y zona ({fecha_larga(fecha)})."),
             ean=p["ean"],
             es_corte=es_corte,
             nombre=corto(p["nombre"], 90),
@@ -1089,9 +1096,8 @@ def main() -> None:
         ruta="/estadisticas/",
         titulo="Estadísticas y datos abiertos de precios — Menor Precio",
         descripcion=(
-            f"Estadísticas públicas y descargables (CSV, JSON, ZIP) sobre brechas de precios, "
-            f"categorías, provincias y cadenas en supermercados de Argentina. Relevamiento del "
-            f"{fecha_larga(fecha)}. Libre difusión bajo licencia CC BY 4.0 citando a Menor Precio y SEPA."
+            f"Estadísticas abiertas (CSV y JSON) sobre brechas de precios por cadena, "
+            f"rubro y provincia en Argentina. Relevamiento SEPA del {fecha_larga(fecha)}."
         ),
     ), encoding="utf-8")
 
@@ -1110,9 +1116,8 @@ def main() -> None:
         ruta="/ofertas/",
         titulo="Ofertas y folletos de supermercados hoy — Menor Precio",
         descripcion=(
-            f"Promociones vigentes informadas al SEPA ({ofertas_ctx['ofertas_resumen']['total_productos_promo_fmt']} "
-            f"productos con descuento) y acceso directo a los folletos oficiales de supermercados de Argentina. "
-            f"Relevamiento del {fecha_larga(fecha)}."
+            f"Promociones vigentes del SEPA ({ofertas_ctx['ofertas_resumen']['total_productos_promo_fmt']} productos) "
+            f"y folletos oficiales de supermercados en Argentina ({fecha_larga(fecha)})."
         ),
     ), encoding="utf-8")
 
@@ -1125,6 +1130,45 @@ def main() -> None:
         f"User-agent: *\nAllow: /\nDisallow: /cdn-cgi/\nSitemap: {BASE_URL}/sitemap.xml\n",
         encoding="utf-8",
     )
+
+    llms_lines = [
+        "# Menor Precio",
+        "",
+        (f"> Comparador diario de precios oficiales de supermercados en Argentina (SEPA — Precios Claros): "
+         f"{ctx_base['total_productos']} productos en {ctx_base['total_sucursales']} sucursales. "
+         f"Actualizado al {fecha_larga(fecha)}."),
+        "",
+        f"Sitio oficial: {BASE_URL}/",
+        "",
+        "## Secciones principales",
+        "",
+        f"- [Buscador de precios y escáner]({BASE_URL}/): Buscá productos por nombre o código de barras y filtrá por localidad.",
+        f"- [Precios por categoría]({BASE_URL}/precios/): Índices de productos agrupados por rubro.",
+        f"- [Precios por provincia y zona]({BASE_URL}/precios/zona/): Rankings de precios más bajos por provincia y localidad.",
+        f"- [Ofertas y folletos de hoy]({BASE_URL}/ofertas/): Promociones vigentes y catálogos oficiales de supermercados.",
+        f"- [Estadísticas y datos abiertos]({BASE_URL}/estadisticas/): Brechas de precios y descargas en CSV y JSON (CC BY 4.0).",
+        f"- [Cómo funciona y metodología]({BASE_URL}/precios/como-funciona/): Origen de datos SEPA y criterio de limpieza.",
+        "",
+        "## Categorías de precios",
+        "",
+    ]
+    for c in categorias_ctx:
+        llms_lines.append(
+            f"- [{c['nombre']}]({BASE_URL}/precios/{c['slug']}/): {c['n_productos']} {c['unidad_conteo']} relevados."
+        )
+    llms_lines += ["", "## Guías para ahorrar", "", f"- [Todas las guías]({BASE_URL}/guias/): Índice general de guías prácticas."]
+    for g in GUIAS:
+        llms_lines.append(f"- [{g['titulo']}]({BASE_URL}/guias/{g['slug']}/): {g['resumen']}")
+    llms_lines += [
+        "",
+        "## Institucional",
+        "",
+        f"- [Contacto]({BASE_URL}/contacto): Reportes de precios y consultas.",
+        f"- [Política de privacidad]({BASE_URL}/privacidad): Uso de datos y cookies.",
+        f"- [Términos y condiciones]({BASE_URL}/terminos): Licencia de datos SEPA y alcance informativo.",
+        "",
+    ]
+    (DIST / "llms.txt").write_text("\n".join(llms_lines), encoding="utf-8")
 
     if ADSENSE_CLIENT:
         pub = ADSENSE_CLIENT.replace("ca-", "")
@@ -1139,7 +1183,7 @@ def main() -> None:
         "/publicidad/ads.js\n  Cache-Control: public, max-age=300\n\n"
         "/datos/estadisticas/*\n  Cache-Control: public, max-age=3600\n  Access-Control-Allow-Origin: *\n\n"
         "/datos/*\n  Cache-Control: public, max-age=3600\n  X-Robots-Tag: noindex\n\n"
-        "/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n",
+        "/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  Strict-Transport-Security: max-age=31536000; includeSubDomains\n",
         encoding="utf-8",
     )
 

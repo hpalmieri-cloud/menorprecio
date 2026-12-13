@@ -1,5 +1,27 @@
 {% extends "base.html" %}
 
+{% block head %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  "name": "Menor Precio",
+  "url": "https://menorprecio.com.ar/",
+  "description": "Precios oficiales de supermercados en Argentina actualizados cada día, comparados por producto, cadena, provincia y localidad.",
+  "inLanguage": "es-AR"
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Organization",
+  "name": "Menor Precio",
+  "url": "https://menorprecio.com.ar/",
+  "logo": "https://menorprecio.com.ar/assets/og-image.png"
+}
+</script>
+{% endblock %}
+
 {% block ad_top %}{% endblock %}
 
 {% block contenido %}

@@ -7,6 +7,7 @@
   "@type": "Article",
   "headline": {{ guia.titulo | tojson }},
   "description": {{ guia.descripcion | tojson }},
+  "image": "https://menorprecio.com.ar/assets/og-image.png",
   "inLanguage": "es-AR",
   "datePublished": "2026-12-05",
   "dateModified": "{{ fecha_iso }}",
@@ -60,7 +61,7 @@
   <header class="ficha-cabecera">
     <div class="guia-meta-top" style="margin-bottom:.5rem;">
       <span class="badge-formato">{{ guia.etiqueta }}</span>
-      <span class="descarga-meta">{{ guia.lectura }} · Actualizado el {{ fecha_larga }}</span>
+      <span class="descarga-meta">{{ guia.lectura }} · Por <a href="/precios/como-funciona/" rel="author">Equipo de Menor Precio</a> · Actualizado el <time datetime="{{ fecha_iso }}">{{ fecha_larga }}</time></span>
     </div>
     <h1>{{ guia.titulo }}</h1>
     <p class="ficha-meta">{{ guia.descripcion }}</p>

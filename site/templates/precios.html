@@ -1,5 +1,28 @@
 {% extends "base.html" %}
 
+{% block head %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Inicio",
+      "item": "https://menorprecio.com.ar/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Precios",
+      "item": "https://menorprecio.com.ar/precios/"
+    }
+  ]
+}
+</script>
+{% endblock %}
+
 {% block contenido %}
 <header class="contenedor cabecera-seccion">
   <h1>Precios por categoría</h1>
@@ -22,6 +45,16 @@
   <p class="nota-campo">
     ¿Buscás los precios de tu barrio? <a href="/precios/zona/">Mirá los precios por zona</a>.
     Escribí tu localidad arriba y cada ficha muestra los precios de tu zona.
+  </p>
+</section>
+
+<section class="contenedor bloque texto" style="margin-top:1.25rem;">
+  <h2>Cómo organizamos los precios por categoría</h2>
+  <p>
+    Menor Precio reúne los valores informados por los supermercados al programa oficial
+    <strong>SEPA — Precios Claros</strong>, los clasifica por rubro, descarta errores evidentes
+    de carga y ordena los artículos más relevados para que puedas comparar precios mínimos,
+    medianas y diferencias entre cadenas y sucursales de todo el país en pocos segundos.
   </p>
 </section>
 {% endblock %}

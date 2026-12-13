@@ -14,6 +14,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block titulo %}{{ titulo }}{% endblock %}</title>
   <meta name="description" content="{{ descripcion }}">
+  <meta name="author" content="Menor Precio">
   <link rel="canonical" href="https://menorprecio.com.ar{{ ruta }}">
   <meta property="og:title" content="{{ titulo }}">
   <meta property="og:description" content="{{ descripcion }}">
@@ -106,7 +107,7 @@
     <div class="contenedor">
       <p class="fuente">
         Precios informados por los comercios al <strong>SEPA — Precios Claros</strong>,
-        Secretaría de Comercio de la Nación. Relevamiento del {{ fecha_larga }}.
+        Secretaría de Comercio de la Nación. Relevamiento del <time datetime="{{ fecha_iso }}">{{ fecha_larga }}</time>.
         Licencia <a href="https://www.preciosclaros.gob.ar/terminos_y_condiciones.html" rel="nofollow noopener">CC BY 2.5 AR</a>.
       </p>
       <p class="aviso">
