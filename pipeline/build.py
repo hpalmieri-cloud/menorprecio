@@ -1123,8 +1123,6 @@ def main() -> None:
 
     # --- assets y páginas fijas ---
     shutil.copytree(SITE / "static", DIST / "assets", dirs_exist_ok=True)
-    if (SITE / "publicidad").exists():
-        shutil.copytree(SITE / "publicidad", DIST / "publicidad", dirs_exist_ok=True)
 
     (DIST / "robots.txt").write_text(
         f"User-agent: *\nAllow: /\nDisallow: /cdn-cgi/\nSitemap: {BASE_URL}/sitemap.xml\n",
@@ -1178,9 +1176,6 @@ def main() -> None:
 
     (DIST / "_headers").write_text(
         "/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n\n"
-        "/publicidad/*\n  Cache-Control: public, max-age=86400\n\n"
-        "/publicidad/anuncios.json\n  Cache-Control: public, max-age=300\n\n"
-        "/publicidad/ads.js\n  Cache-Control: public, max-age=300\n\n"
         "/datos/estadisticas/*\n  Cache-Control: public, max-age=3600\n  Access-Control-Allow-Origin: *\n\n"
         "/datos/*\n  Cache-Control: public, max-age=3600\n  X-Robots-Tag: noindex\n\n"
         "/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  Strict-Transport-Security: max-age=31536000; includeSubDomains\n",
