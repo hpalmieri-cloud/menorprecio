@@ -776,6 +776,8 @@ def main() -> None:
         productos_brecha_50=f"{n_brecha_50:,}".replace(",", "."),
         guias_destacadas=GUIAS[:4],
         total_guias=len(GUIAS),
+        total_localidades=len(localidades),
+        total_categorias=len(categorias_ctx),
     ), encoding="utf-8")
 
     # --- categorías ---
@@ -958,10 +960,12 @@ def main() -> None:
             n_sucursales=p["n_sucursales"],
             n_cadenas=p["n_cadenas"],
             precio_min_fmt=ars(pmin),
+            precio_min_num=round(pmin),
             precio_mediana_fmt=ars(p["precio_mediana"]),
             precio_max_fmt=ars(pmax),
             diferencia_fmt=ars(dif),
             diferencia_pct=f"{pct:.0f}",
+            presentacion_txt=presentacion(p["nombre"], p["ean"]),
             ofertas=mostrar,
             ofertas_restantes=tot_ops > len(mostrar),
             por_cadena=cadena_ctx,
@@ -1121,6 +1125,18 @@ def main() -> None:
         ),
     ), encoding="utf-8")
 
+    lista_dir = DIST / "lista"
+    lista_dir.mkdir(parents=True, exist_ok=True)
+    (lista_dir / "index.html").write_text(env.get_template("lista.html").render(
+        **ctx_base,
+        ruta="/lista/",
+        titulo="Lista de compra y comparador de supermercados — Menor Precio",
+        descripcion=(
+            f"Armá tu lista del súper, compará en qué supermercado cercano te sale más barata "
+            f"la compra total con precios SEPA del {fecha_larga(fecha)} y compartila por WhatsApp."
+        ),
+    ), encoding="utf-8")
+
     # --- assets y páginas fijas ---
     shutil.copytree(SITE / "static", DIST / "assets", dirs_exist_ok=True)
 
@@ -1144,6 +1160,7 @@ def main() -> None:
         f"- [Precios por categoría]({BASE_URL}/precios/): Índices de productos agrupados por rubro.",
         f"- [Precios por provincia y zona]({BASE_URL}/precios/zona/): Rankings de precios más bajos por provincia y localidad.",
         f"- [Ofertas y folletos de hoy]({BASE_URL}/ofertas/): Promociones vigentes y catálogos oficiales de supermercados.",
+        f"- [Lista de compra]({BASE_URL}/lista/): Armá tu lista y compará el total de compra por supermercado cercano.",
         f"- [Estadísticas y datos abiertos]({BASE_URL}/estadisticas/): Brechas de precios y descargas en CSV y JSON (CC BY 4.0).",
         f"- [Cómo funciona y metodología]({BASE_URL}/precios/como-funciona/): Origen de datos SEPA y criterio de limpieza.",
         "",
@@ -1182,7 +1199,7 @@ def main() -> None:
         encoding="utf-8",
     )
 
-    urls = ["/", "/precios/", "/ofertas/", "/estadisticas/", "/guias/", "/precios/zona/",
+    urls = ["/", "/precios/", "/ofertas/", "/lista/", "/estadisticas/", "/guias/", "/precios/zona/",
             "/precios/como-funciona/", "/privacidad", "/terminos", "/contacto"]
     urls += [f"/guias/{g['slug']}/" for g in GUIAS]
     urls += [f"/precios/{c['slug']}/" for c in categorias_ctx]

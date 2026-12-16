@@ -23,12 +23,19 @@
 {% endblock %}
 
 {% block contenido %}
-<section class="hero">
+<section class="hero hero-visual">
   <div class="contenedor">
+    <div class="hero-datos" aria-label="Cifras del relevamiento diario">
+      <span class="hero-dato-pill hero-dato-vivo">
+        <span class="hero-punto" aria-hidden="true"></span>
+        Datos oficiales SEPA · {{ fecha_larga }}
+      </span>
+      <span class="hero-dato-pill">{{ total_productos }} productos</span>
+      <span class="hero-dato-pill">{{ total_sucursales }} sucursales</span>
+    </div>
     <h1>Cuánto sale de verdad,<br>en qué súper está más barato.</h1>
     <p class="bajada">
-      Precios oficiales de {{ total_productos }} productos en {{ total_sucursales }}
-      sucursales de todo el país. Actualizado todos los días.
+      Buscá un producto puntual arriba o elegí abajo la herramienta que necesitás para tu compra de hoy.
     </p>
     <form class="buscador" id="form-buscador" role="search">
       <label class="sr" for="q">Buscar producto</label>
@@ -56,34 +63,15 @@
         </button>
       </div>
     </form>
-    <div class="accesos-gemelos" aria-label="Secciones destacadas">
-      <a class="btn-gemelo btn-gemelo-stats" href="/estadisticas/">
-        <span class="btn-gemelo-icono" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="18" y1="20" x2="18" y2="10"/>
-            <line x1="12" y1="20" x2="12" y2="4"/>
-            <line x1="6" y1="20" x2="6" y2="14"/>
-          </svg>
-        </span>
-        <span class="btn-gemelo-texto">
-          <strong>Estadísticas y datos</strong>
-          <small>Brechas, rankings y CSV</small>
-        </span>
-      </a>
-      <a class="btn-gemelo btn-gemelo-ofertas" href="/ofertas/">
-        <span class="btn-gemelo-icono" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/>
-            <line x1="7" y1="7" x2="7.01" y2="7"/>
-          </svg>
-        </span>
-        <span class="btn-gemelo-texto">
-          <strong>Ofertas y folletos</strong>
-          <small>Promos de hoy y catálogos</small>
-        </span>
-      </a>
-    </div>
-    <p class="pista">O mirá los <a href="#categorias">precios por categoría</a> y los <a href="/precios/zona/">precios de tu zona</a>.</p>
+    <p class="pista-escaner">
+      <button type="button" id="btn-escanear-pista" class="pista-escaner-btn">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+          <circle cx="12" cy="13" r="4"/>
+        </svg>
+        <span>¿Estás en la góndola? Tocá <strong>Escanear</strong> para leer el código de barras con la cámara</span>
+      </button>
+    </p>
   </div>
 </section>
 
@@ -116,14 +104,140 @@
   </div>
 </section>
 
-<section class="seccion" id="categorias">
+<section class="seccion" id="operaciones">
   <div class="contenedor">
-    <h2>Precios por categoría</h2>
-    <div class="grilla-categorias">
+    <div class="bloque-cabecera">
+      <h2>Elegí cómo querés ahorrar hoy</h2>
+    </div>
+    <p class="nota-campo">
+      Accesos directos a todas las herramientas de Menor Precio, siempre con precios oficiales ordenados de menor a mayor.
+    </p>
+    <div class="ops-grid">
+      <article class="op-card op-card-verde">
+        <header class="op-card-top">
+          <span class="op-card-icono" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/>
+              <line x1="7" y1="7" x2="7.01" y2="7"/>
+            </svg>
+          </span>
+          <span class="op-card-badge">Promos y folletos</span>
+        </header>
+        <h3><a class="op-card-link" href="/ofertas/">Ofertas y folletos de hoy</a></h3>
+        <p>Descuentos vigentes en 10 supermercados online, folletos PDF y promos del SEPA en un solo lugar.</p>
+        <footer class="op-card-foot">
+          <span>Ver ofertas</span>
+          <span aria-hidden="true">→</span>
+        </footer>
+      </article>
+
+      <article class="op-card op-card-lista">
+        <header class="op-card-top">
+          <span class="op-card-icono" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 11l3 3L22 4"/>
+              <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+            </svg>
+          </span>
+          <span class="op-card-badge" data-lista-estado>Armá tu changuito</span>
+        </header>
+        <h3><a class="op-card-link" href="/lista/">Lista de compra</a></h3>
+        <p>Guardá tus productos, compará en qué súper cercano te sale más barato el total y compartila por WhatsApp.</p>
+        <footer class="op-card-foot">
+          <span>Abrir mi lista</span>
+          <span aria-hidden="true">→</span>
+        </footer>
+      </article>
+
+      <article class="op-card op-card-zona">
+        <header class="op-card-top">
+          <span class="op-card-icono" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+              <circle cx="12" cy="10" r="3"/>
+            </svg>
+          </span>
+          <span class="op-card-badge">{{ total_localidades }} localidades</span>
+        </header>
+        <h3><a class="op-card-link" href="/precios/zona/">Precios en tu barrio</a></h3>
+        <p>Elegí tu provincia y localidad para ver precios reales y la dirección exacta de la sucursal más barata.</p>
+        <footer class="op-card-foot">
+          <span>Elegir zona</span>
+          <span aria-hidden="true">→</span>
+        </footer>
+      </article>
+
+      <article class="op-card op-card-azul">
+        <header class="op-card-top">
+          <span class="op-card-icono" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="7" height="7" rx="1"/>
+              <rect x="14" y="3" width="7" height="7" rx="1"/>
+              <rect x="14" y="14" width="7" height="7" rx="1"/>
+              <rect x="3" y="14" width="7" height="7" rx="1"/>
+            </svg>
+          </span>
+          <span class="op-card-badge">{{ total_categorias }} rubros</span>
+        </header>
+        <h3><a class="op-card-link" href="/precios/">Explorar por categoría</a></h3>
+        <p>Recorré Almacén, Carnes, Lácteos, Bebidas, Limpieza y todos los rubros ordenados de menor a mayor.</p>
+        <footer class="op-card-foot">
+          <span>Ver categorías</span>
+          <span aria-hidden="true">→</span>
+        </footer>
+      </article>
+
+      <article class="op-card op-card-oscuro">
+        <header class="op-card-top">
+          <span class="op-card-icono" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="20" x2="18" y2="10"/>
+              <line x1="12" y1="20" x2="12" y2="4"/>
+              <line x1="6" y1="20" x2="6" y2="14"/>
+            </svg>
+          </span>
+          <span class="op-card-badge">Datos abiertos</span>
+        </header>
+        <h3><a class="op-card-link" href="/estadisticas/">Estadísticas y Canasta Básica</a></h3>
+        <p>Brechas de precios entre cadenas, canasta básica INDEC y tablas abiertas descargables en CSV y JSON.</p>
+        <footer class="op-card-foot">
+          <span>Ver estadísticas</span>
+          <span aria-hidden="true">→</span>
+        </footer>
+      </article>
+
+      <article class="op-card op-card-petroleo">
+        <header class="op-card-top">
+          <span class="op-card-icono" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
+              <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
+            </svg>
+          </span>
+          <span class="op-card-badge">{{ total_guias }} guías</span>
+        </header>
+        <h3><a class="op-card-link" href="/guias/">Guías para ahorrar</a></h3>
+        <p>Cómo calcular descuentos reales por kilo o litro, detectar envases más chicos y hacer valer tus derechos.</p>
+        <footer class="op-card-foot">
+          <span>Leer guías</span>
+          <span aria-hidden="true">→</span>
+        </footer>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="seccion seccion-categorias-compacta" id="categorias">
+  <div class="contenedor">
+    <div class="bloque-cabecera">
+      <h2>Acceso rápido por categoría</h2>
+      <a class="enlace-csv" href="/precios/">Ver índice completo →</a>
+    </div>
+    <div class="categorias-strip">
       {% for c in categorias %}
-      <a class="tarjeta-categoria" href="/precios/{{ c.slug }}/">
-        <span class="cat-nombre">{{ c.nombre }}</span>
-        <span class="cat-dato">{{ c.n_productos }} {{ c.unidad_conteo }}</span>
+      <a class="cat-pill" href="/precios/{{ c.slug }}/">
+        <span>{{ c.nombre }}</span>
+        <small>{{ c.n_productos }}</small>
       </a>
       {% endfor %}
     </div>

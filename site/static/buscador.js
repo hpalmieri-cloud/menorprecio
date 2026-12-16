@@ -475,6 +475,7 @@
       : "—";
     const url = `/precios/producto/${encodeURIComponent(ean)}/`;
     const subDetalles = [presentacion, h.cadena, h.direccion].filter(Boolean).map(esc).join(" · ");
+    const precioRef = h.precio ? Math.round(h.precio) : 0;
     return `<tr>
       <td class="col-prod">
         <a class="prod-nombre" href="${url}">${esc(nombre)}</a>
@@ -483,7 +484,18 @@
       <td class="col-pres">${esc(presentacion || "—")}</td>
       <td class="col-cadena">${esc(h.cadena || "—")}</td>
       <td class="col-dir">${esc(h.direccion || "—")}</td>
-      <td class="num col-precio"><a class="precio-lista" href="${url}">${precio}</a></td>
+      <td class="num col-precio">
+        <div class="celda-precio-lista">
+          <a class="precio-lista" href="${url}">${precio}</a>
+          <button type="button" class="btn-lista-mini"
+                  data-lista-toggle
+                  data-ean="${esc(ean)}"
+                  data-nombre="${esc(nombre)}"
+                  data-presentacion="${esc(presentacion)}"
+                  data-precio="${precioRef}"
+                  title="Agregar o quitar de tu lista de compra">+ Lista</button>
+        </div>
+      </td>
     </tr>`;
   }
 
@@ -504,6 +516,7 @@
       : `${prefijoConteo} Proveedor del precio mínimo nacional. Elegí tu localidad para ver también la dirección. Ordenado de menor a mayor precio.`;
 
     cuerpo.innerHTML = hits.slice(0, mostrados).map(renderFila).join("");
+    if (window.MPLista) window.MPLista.syncUI();
 
     tabla.hidden = false;
     vacio.hidden = true;
@@ -869,6 +882,10 @@
 
   if (btnEscanear) {
     btnEscanear.addEventListener("click", abrirEscaner);
+  }
+  const btnEscanearPista = document.getElementById("btn-escanear-pista");
+  if (btnEscanearPista) {
+    btnEscanearPista.addEventListener("click", abrirEscaner);
   }
   if (btnCerrarEscaner) {
     btnCerrarEscaner.addEventListener("click", cerrarModalEscaner);
