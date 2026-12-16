@@ -82,7 +82,7 @@
 
     <div class="mpv-search-box">
       <div class="mpv-search-row">
-        <input id="mpv-q" type="search" placeholder="Buscá un producto (ej: aceite natura 1.5, coca cola 2.25, queso cremoso, jamon)..." value="aceite natura" autocomplete="off">
+        <input id="mpv-q" type="search" enterkeyhint="search" placeholder="Buscá un producto (ej: aceite natura 1.5, coca cola 2.25, queso cremoso, jamon)..." value="aceite natura" autocomplete="off">
         <select id="mpv-fuente" aria-label="Fuente de búsqueda en vivo">
           <option value="todas">Fuente: Online + Folletos PDF</option>
           <option value="tiendas">Solo Tiendas Online (10)</option>
@@ -190,7 +190,10 @@
     </div>
 
     <div class="ofertas-filtros" role="region" aria-label="Filtrar ofertas">
-      <input id="of-q" type="search" placeholder="Filtrar producto (ej.: carne, asado, cerveza, yogur…)" autocomplete="off">
+      <div class="of-buscar-wrap">
+        <input id="of-q" type="search" enterkeyhint="search" placeholder="Buscar producto (ej.: carne, asado, cerveza…)" autocomplete="off">
+        <button type="button" id="of-btn" class="of-btn-buscar" aria-label="Buscar ofertas">Buscar</button>
+      </div>
       <select id="of-cadena" aria-label="Filtrar por cadena">
         <option value="">Todas las cadenas</option>
         {% for c in filtro_cadenas %}
@@ -423,13 +426,24 @@
     pintarGrilla();
   }
 
-  function buscar() {
+  function buscar(desplazar) {
     var q = inpQ.value.trim();
     if (!q) return;
+    if (desplazar && window.matchMedia && window.matchMedia("(pointer: coarse)").matches) {
+      inpQ.blur();
+    }
     btnBuscar.disabled = true;
     btnBuscar.textContent = "Buscando…";
     resultsEl.innerHTML = '<div class="mpv-empty">Consultando 10 cadenas online y folletos en paralelo…</div>';
     if (masWrap) masWrap.hidden = true;
+    if (desplazar) {
+      var destino = statusBar || resultsEl;
+      if (destino) {
+        requestAnimationFrame(function () {
+          destino.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+      }
+    }
 
     var params = new URLSearchParams({
       q: q,
@@ -477,17 +491,22 @@
       .catch(function () {});
   }
 
-  btnBuscar.addEventListener("click", buscar);
-  inpQ.addEventListener("keydown", function (e) { if (e.key === "Enter") buscar(); });
-  selFuente.addEventListener("change", buscar);
-  selOrden.addEventListener("change", buscar);
-  chkOfertas.addEventListener("change", buscar);
+  btnBuscar.addEventListener("click", function () { buscar(true); });
+  inpQ.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      buscar(true);
+    }
+  });
+  selFuente.addEventListener("change", function () { buscar(false); });
+  selOrden.addEventListener("change", function () { buscar(false); });
+  chkOfertas.addEventListener("change", function () { buscar(false); });
   if (sugWrap) {
     sugWrap.addEventListener("click", function (e) {
       var b = e.target.closest(".mpv-chip");
       if (!b) return;
       inpQ.value = b.dataset.mpvQ || "";
-      buscar();
+      buscar(true);
     });
   }
   if (btnMas) {
@@ -498,18 +517,20 @@
   }
 
   cargarFolletos();
-  buscar();
+  buscar(false);
 })();
 </script>
 <script>
 (function () {
   "use strict";
   var q = document.getElementById("of-q");
+  var btnBuscarOf = document.getElementById("of-btn");
   var selCad = document.getElementById("of-cadena");
   var selCat = document.getElementById("of-cat");
   var selOrden = document.getElementById("of-orden");
   var chipsWrap = document.getElementById("ofertas-chips");
   var tbody = document.getElementById("ofertas-tbody");
+  var tablaOfertas = document.getElementById("tabla-ofertas");
   var contador = document.getElementById("ofertas-contador");
   var vacio = document.getElementById("ofertas-vacio");
   var avisoOcultos = document.getElementById("ofertas-ocultos");
@@ -685,10 +706,35 @@
     }
   }
 
-  q.addEventListener("input", function () {
+  function ejecutarFiltroTexto() {
     mostrarSecundarios = false;
     filtrar();
+    if (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) {
+      q.blur();
+    }
+    var destino = contador || tablaOfertas;
+    if (destino) {
+      requestAnimationFrame(function () {
+        destino.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }
+  }
+
+  q.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      ejecutarFiltroTexto();
+    }
   });
+  q.addEventListener("input", function () {
+    if (!q.value.trim()) {
+      mostrarSecundarios = false;
+      filtrar();
+    }
+  });
+  if (btnBuscarOf) {
+    btnBuscarOf.addEventListener("click", ejecutarFiltroTexto);
+  }
   selCad.addEventListener("change", filtrar);
   selCat.addEventListener("change", function () {
     mostrarSecundarios = false;

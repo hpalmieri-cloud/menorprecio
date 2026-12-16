@@ -6,6 +6,7 @@
   "use strict";
 
   const input = document.getElementById("q");
+  const form = document.getElementById("form-buscador") || (input && input.closest("form"));
   const cuerpo = document.getElementById("resultados");
   const seccion = document.getElementById("resultados-seccion");
   const titulo = document.getElementById("resultados-titulo");
@@ -29,7 +30,6 @@
   const sufijo = meta && meta.content ? `?v=${encodeURIComponent(meta.content)}` : "";
 
   const cache = new Map();
-  let timer = null;
   let turno = 0;
   let zona = null;
   let local = null;
@@ -556,7 +556,8 @@
     });
   }
 
-  async function buscar() {
+  async function buscar(opciones = {}) {
+    const { desplazar = false } = opciones;
     const texto = input.value.trim();
     const q = norm(texto);
     if (q.length < 2) {
@@ -578,25 +579,61 @@
       fuera: r.fuera,
       empresas: r.empresas,
     });
+
+    if (desplazar && !seccion.hidden) {
+      requestAnimationFrame(() => {
+        seccion.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }
   }
 
-  input.addEventListener("input", () => {
+  function ejecutarBusquedaManual() {
     todoElPais = false;
-    clearTimeout(timer);
     if (input.value.trim().length < 2) {
       ocultar();
       return;
     }
-    timer = setTimeout(buscar, 180);
+    if (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) {
+      input.blur();
+    }
+    buscar({ desplazar: true });
+  }
+
+  // Precargar índices en silencio al enfocar para que el Enter responda al instante.
+  input.addEventListener("focus", () => {
+    cargarTodo();
+  }, { once: true });
+
+  // No buscar mientras se tipea: esperar Enter o el botón Buscar; solo limpiar si se vacía.
+  input.addEventListener("input", () => {
+    if (!input.value.trim()) {
+      ocultar();
+    }
   });
 
-  // La zona se elige en la cabecera: al cambiar, se repite la búsqueda.
+  if (form) {
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      ejecutarBusquedaManual();
+    });
+  } else {
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        ejecutarBusquedaManual();
+      }
+    });
+  }
+
+  // La zona se elige en la cabecera: si ya hay resultados visibles, se actualizan.
   document.addEventListener("mp:zona", (e) => {
     zona = e.detail || leerZona();
     local = null;
     cargandoLocal = null;
     todoElPais = false;
-    if (input.value.trim().length >= 2) buscar();
+    if (!seccion.hidden && input.value.trim().length >= 2) {
+      buscar({ desplazar: false });
+    }
   });
 
   // ---------- Lector de código de barras con Quagga2 (Cámara) ----------

@@ -246,9 +246,9 @@ body.con-zona .zona-gps:hover { background: #dcfce7; border-color: var(--verde);
   color: var(--tinta-suave);
   max-width: 42rem; margin: 0 auto 1.6rem;
 }
-.buscador { max-width: 36rem; margin: 0 auto; position: relative; display: flex; align-items: center; }
+.buscador { max-width: 40rem; margin: 0 auto; position: relative; display: flex; align-items: center; }
 .buscador input {
-  width: 100%; padding: .95rem 7.5rem .95rem 1.1rem;
+  width: 100%; padding: .95rem 13.8rem .95rem 1.15rem;
   font-size: 1.05rem; border: 1px solid var(--borde);
   border-radius: 999px; background: #fff;
   box-shadow: 0 2px 12px rgba(18, 73, 107, .06);
@@ -256,8 +256,21 @@ body.con-zona .zona-gps:hover { background: #dcfce7; border-color: var(--verde);
 .buscador input:focus {
   outline: 3px solid rgba(18, 73, 107, .18); border-color: var(--azul);
 }
+.buscador-acciones {
+  position: absolute; right: .4rem;
+  display: flex; align-items: center; gap: .35rem;
+}
+.btn-buscar {
+  display: inline-flex; align-items: center; gap: .35rem;
+  background: var(--azul); color: #fff;
+  border: 1px solid var(--azul);
+  padding: .5rem .95rem; border-radius: 999px;
+  font-size: .85rem; font-weight: 700; cursor: pointer;
+  transition: background-color .15s ease, transform .12s ease;
+}
+.btn-buscar:hover { background: #0d3853; border-color: #0d3853; }
+.btn-buscar:active { transform: scale(.97); }
 .btn-escanear {
-  position: absolute; right: .45rem;
   display: inline-flex; align-items: center; gap: .35rem;
   background: var(--azul-suave, #eaf2f7); color: var(--azul);
   border: 1px solid rgba(18, 73, 107, .18);
@@ -271,10 +284,17 @@ body.con-zona .zona-gps:hover { background: #dcfce7; border-color: var(--verde);
 .btn-escanear:active { transform: scale(.97); }
 .icono-escanear { flex-shrink: 0; }
 
-@media (max-width: 480px) {
-  .buscador input { padding-right: 3.4rem; }
-  .btn-escanear { padding: .5rem; right: .4rem; }
-  .btn-escanear-texto { display: none; }
+#resultados-seccion,
+#mpv-status,
+#ofertas-contador,
+#tabla-ofertas {
+  scroll-margin-top: 5.5rem;
+}
+
+@media (max-width: 540px) {
+  .buscador input { padding-right: 6.2rem; }
+  .btn-buscar, .btn-escanear { padding: .5rem; }
+  .btn-buscar-texto, .btn-escanear-texto { display: none; }
 }
 
 /* ---------- modal escaner ---------- */
@@ -1425,6 +1445,32 @@ body.con-zona .solo-zona { display: inline; }
   grid-template-columns: 1.5fr 1fr 1fr 1fr;
   gap: .55rem;
   margin: .5rem 0 1rem;
+}
+.of-buscar-wrap {
+  display: flex;
+  gap: .35rem;
+}
+.of-buscar-wrap input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.of-btn-buscar {
+  flex: 0 0 auto;
+  padding: .52rem .9rem;
+  font: inherit;
+  font-size: .88rem;
+  font-weight: 700;
+  border-radius: 8px;
+  border: 1px solid var(--verde);
+  background: var(--verde);
+  color: #fff;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color .15s ease;
+}
+.of-btn-buscar:hover {
+  background: #08603b;
+  border-color: #08603b;
 }
 .ofertas-filtros input,
 .ofertas-filtros select {
