@@ -14,7 +14,7 @@
   function sanitizarItem(raw) {
     if (!raw || typeof raw !== "object") return null;
     const ean = String(raw.ean || "").trim();
-    if (!/^[A-Za-z0-9_-]{4,24}$/.test(ean)) return null;
+    if (!/^[A-Za-z0-9_-]{4,64}$/.test(ean)) return null;
     const nombre = String(raw.nombre || "").trim().slice(0, 140);
     if (!nombre) return null;
     const presentacion = String(raw.presentacion || "").trim().slice(0, 60);

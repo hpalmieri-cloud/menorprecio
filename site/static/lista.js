@@ -12,7 +12,16 @@
   const resumenLista = document.getElementById("lista-resumen");
   const btnVaciar = document.getElementById("lista-btn-vaciar");
   const zonaTexto = document.getElementById("lista-zona-texto");
+  const btnZonaCambiar = document.getElementById("lista-btn-zona-cambiar");
+  const zonaPicker = document.getElementById("lista-zona-picker");
+  const zonaInput = document.getElementById("lista-zona-input");
+  const zonaGpsBtn = document.getElementById("lista-zona-gps");
+  const zonaSugerencias = document.getElementById("lista-zona-sugerencias");
+  const zonaPickerEstado = document.getElementById("lista-zona-picker-estado");
+  const zonaQuitarBtn = document.getElementById("lista-zona-quitar");
+  const zonaCerrarBtn = document.getElementById("lista-zona-cerrar");
   const btnComparar = document.getElementById("lista-btn-comparar");
+  const estadoActualizacion = document.getElementById("lista-estado-actualizacion");
   const avisoCambios = document.getElementById("lista-aviso-cambios");
   const btnWhatsapp = document.getElementById("lista-btn-whatsapp");
   const btnCopiar = document.getElementById("lista-btn-copiar");
@@ -30,6 +39,13 @@
   let todoCargado = null;
   let ultimaComparacion = null;
   let comparacionDesactualizada = false;
+  let comparando = false;
+  let pickerMeta = null;
+  let pickerMetaPromesa = null;
+  let pickerSugerencias = [];
+  let pickerActivo = -1;
+  let pickerTimer = null;
+  let pickerUltimoPointer = 0;
 
   const norm = (s) => (s || "")
     .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
@@ -81,20 +97,256 @@
     return todoCargado;
   }
 
-  async function cargarZonaProducto(ean) {
-    if (cacheZonas.has(ean)) return cacheZonas.get(ean);
+  async function cargarMetaLocalidades() {
+    if (pickerMeta) return pickerMeta;
+    if (!pickerMetaPromesa) {
+      if (window.MPZona && typeof window.MPZona.cargar === "function") {
+        pickerMetaPromesa = window.MPZona.cargar().then((m) => {
+          pickerMeta = m;
+          return m;
+        }).catch(() => ({ localidades: [], provincias: {}, slugs: {}, repetidas: new Set() }));
+      } else {
+        pickerMetaPromesa = fetch(`/datos/localidades.json${sufijo}`)
+          .then((r) => (r.ok ? r.json() : { localidades: [] }))
+          .then((d) => {
+            const localidades = d.localidades || [];
+            const cuenta = new Map();
+            for (const l of localidades) {
+              const k = norm(l[0]);
+              cuenta.set(k, (cuenta.get(k) || 0) + 1);
+            }
+            const repetidas = new Set([...cuenta].filter(([, n]) => n > 1).map(([k]) => k));
+            pickerMeta = { localidades, provincias: d.provincias || {}, slugs: d.slugs || {}, repetidas };
+            return pickerMeta;
+          })
+          .catch(() => ({ localidades: [], provincias: {}, slugs: {}, repetidas: new Set() }));
+      }
+    }
+    return pickerMetaPromesa;
+  }
+
+  function filtrarLocalidadesFallback(texto, minLen) {
+    const q = norm(texto);
+    if (q.length < minLen || !pickerMeta) return [];
+    const empiezan = [];
+    const contienen = [];
+    for (const l of pickerMeta.localidades || []) {
+      const n = norm(l[0]);
+      const hay = l[6] ? `${n} ${norm(l[6])}` : n;
+      if (n.startsWith(q)) {
+        empiezan.push(l);
+        if (empiezan.length >= 8) break;
+      } else if (hay.includes(q) && contienen.length < 8) {
+        contienen.push(l);
+      }
+    }
+    return empiezan.concat(contienen).slice(0, 8);
+  }
+
+  function mostrarEstadoPicker(msg) {
+    if (!zonaPickerEstado) return;
+    if (!msg) {
+      zonaPickerEstado.hidden = true;
+      zonaPickerEstado.textContent = "";
+      return;
+    }
+    zonaPickerEstado.textContent = msg;
+    zonaPickerEstado.hidden = false;
+  }
+
+  function ocultarSugerenciasPicker() {
+    if (!zonaSugerencias) return;
+    zonaSugerencias.hidden = true;
+    zonaSugerencias.innerHTML = "";
+    pickerActivo = -1;
+    if (zonaInput) zonaInput.setAttribute("aria-expanded", "false");
+  }
+
+  function pintarSugerenciasPicker(items) {
+    if (!zonaSugerencias) return;
+    if (!items.length) {
+      zonaSugerencias.innerHTML = '<li class="zona-vacio">Sin coincidencias</li>';
+      zonaSugerencias.hidden = false;
+      if (zonaInput) zonaInput.setAttribute("aria-expanded", "true");
+      return;
+    }
+    const provincias = (pickerMeta && pickerMeta.provincias) || {};
+    const repetidas = (pickerMeta && pickerMeta.repetidas) || new Set();
+    zonaSugerencias.innerHTML = items.map((l, i) => {
+      const prov = provincias[l[1]] || "";
+      const aclarar = repetidas.has(norm(l[0]));
+      return `<li role="option" data-i="${i}" id="lista-zona-op-${i}"${i === pickerActivo ? ' aria-selected="true"' : ""}>` +
+        `<span>${esc(l[0])}</span>${aclarar && prov ? `<small>${esc(prov)}</small>` : ""}</li>`;
+    }).join("");
+    zonaSugerencias.hidden = false;
+    if (zonaInput) zonaInput.setAttribute("aria-expanded", "true");
+  }
+
+  function abrirPickerZona() {
+    if (!zonaPicker) {
+      if (window.MPZona && typeof window.MPZona.enfocar === "function") window.MPZona.enfocar();
+      return;
+    }
+    zona = leerZona();
+    zonaPicker.hidden = false;
+    if (btnZonaCambiar) btnZonaCambiar.setAttribute("aria-expanded", "true");
+    if (zonaInput) {
+      zonaInput.value = "";
+      zonaInput.placeholder = zona && zona.nombre
+        ? `Actual: ${zona.nombre}. Escribí otra localidad…`
+        : "Escribí tu localidad (ej.: Rosario, Palermo…)";
+    }
+    ocultarSugerenciasPicker();
+    mostrarEstadoPicker("");
+    zonaPicker.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    cargarMetaLocalidades();
+    if (zonaInput) {
+      requestAnimationFrame(() => {
+        try {
+          zonaInput.focus({ preventScroll: true });
+        } catch (e) {
+          zonaInput.focus();
+        }
+      });
+    }
+  }
+
+  function cerrarPickerZona() {
+    if (!zonaPicker) return;
+    zonaPicker.hidden = true;
+    ocultarSugerenciasPicker();
+    mostrarEstadoPicker("");
+    if (btnZonaCambiar) btnZonaCambiar.setAttribute("aria-expanded", "false");
+  }
+
+  function elegirLocalidadPicker(loc) {
+    if (!loc) return;
+    const habiaComparacion = Boolean(ultimaComparacion);
+    if (window.MPZona && typeof window.MPZona.elegir === "function") {
+      window.MPZona.elegir(loc);
+    } else {
+      const nueva = { id: loc[2], nombre: loc[0], iso: loc[1] };
+      try { localStorage.setItem(CLAVE_ZONA, JSON.stringify(nueva)); } catch (e) {}
+      zona = nueva;
+      actualizarZonaUI();
+      document.dispatchEvent(new CustomEvent("mp:zona", { detail: nueva }));
+    }
+    cerrarPickerZona();
+    if (habiaComparacion && window.MPLista.count() > 0 && !comparando) {
+      compararLista({ forceRefresh: false });
+    }
+  }
+
+  document.addEventListener("click", (e) => {
+    const trigger = e.target.closest("[data-lista-zona-cambiar]");
+    if (!trigger) return;
+    e.preventDefault();
+    if (trigger === btnZonaCambiar && zonaPicker && !zonaPicker.hidden) {
+      cerrarPickerZona();
+      return;
+    }
+    abrirPickerZona();
+  });
+
+  if (zonaInput) {
+    zonaInput.addEventListener("input", () => {
+      clearTimeout(pickerTimer);
+      const val = zonaInput.value;
+      if (norm(val).length < 2) {
+        ocultarSugerenciasPicker();
+        return;
+      }
+      pickerTimer = setTimeout(async () => {
+        await cargarMetaLocalidades();
+        const hits = (window.MPZona && typeof window.MPZona.buscar === "function")
+          ? window.MPZona.buscar(val, 2)
+          : filtrarLocalidadesFallback(val, 2);
+        pickerSugerencias = hits;
+        pickerActivo = -1;
+        pintarSugerenciasPicker(pickerSugerencias);
+      }, 100);
+    });
+
+    zonaInput.addEventListener("keydown", (e) => {
+      if (!zonaSugerencias || zonaSugerencias.hidden || !pickerSugerencias.length) {
+        if (e.key === "Escape") cerrarPickerZona();
+        return;
+      }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        pickerActivo = (pickerActivo + (e.key === "ArrowDown" ? 1 : -1) + pickerSugerencias.length) % pickerSugerencias.length;
+        pintarSugerenciasPicker(pickerSugerencias);
+        zonaInput.setAttribute("aria-activedescendant", `lista-zona-op-${pickerActivo}`);
+        const op = document.getElementById(`lista-zona-op-${pickerActivo}`);
+        if (op) op.scrollIntoView({ block: "nearest" });
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        elegirLocalidadPicker(pickerSugerencias[pickerActivo >= 0 ? pickerActivo : 0]);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        cerrarPickerZona();
+      }
+    });
+  }
+
+  if (zonaSugerencias) {
+    const manejarSeleccion = (e, esPointer) => {
+      const li = e.target.closest("li[data-i]");
+      if (!li) return;
+      if (esPointer) {
+        e.preventDefault();
+        pickerUltimoPointer = Date.now();
+      } else if (Date.now() - pickerUltimoPointer < 400) {
+        return;
+      }
+      elegirLocalidadPicker(pickerSugerencias[Number(li.dataset.i)]);
+    };
+    zonaSugerencias.addEventListener("pointerdown", (e) => manejarSeleccion(e, true));
+    zonaSugerencias.addEventListener("click", (e) => manejarSeleccion(e, false));
+  }
+
+  if (zonaGpsBtn) {
+    zonaGpsBtn.addEventListener("click", () => {
+      if (window.MPZona && typeof window.MPZona.detectarGPS === "function") {
+        window.MPZona.detectarGPS((msg) => mostrarEstadoPicker(msg));
+      } else {
+        mostrarEstadoPicker("Geolocalización no disponible en este momento.");
+      }
+    });
+  }
+
+  if (zonaQuitarBtn) {
+    zonaQuitarBtn.addEventListener("click", () => {
+      if (window.MPZona && typeof window.MPZona.quitar === "function") {
+        window.MPZona.quitar();
+      } else {
+        try { localStorage.removeItem(CLAVE_ZONA); } catch (e) {}
+        zona = null;
+        actualizarZonaUI();
+        document.dispatchEvent(new CustomEvent("mp:zona", { detail: null }));
+      }
+      cerrarPickerZona();
+    });
+  }
+
+  if (zonaCerrarBtn) {
+    zonaCerrarBtn.addEventListener("click", cerrarPickerZona);
+  }
+
+  async function cargarZonaProducto(ean, forceRefresh) {
+    if (!forceRefresh && cacheZonas.has(ean)) return cacheZonas.get(ean);
+    const fetchOpts = forceRefresh ? { cache: "no-cache" } : undefined;
     try {
-      const r = await fetch(`/datos/zona/${encodeURIComponent(ean)}.json${sufijo}`);
+      const r = await fetch(`/datos/zona/${encodeURIComponent(ean)}.json${sufijo}`, fetchOpts);
       if (!r.ok) {
-        cacheZonas.set(ean, null);
-        return null;
+        if (r.status === 404) return null;
+        throw new Error(`HTTP ${r.status}`);
       }
       const d = await r.json();
       cacheZonas.set(ean, d);
       return d;
     } catch (e) {
-      cacheZonas.set(ean, null);
-      return null;
+      throw e;
     }
   }
 
@@ -289,7 +541,7 @@
       const enGanador = precioGanadorParaItem(it.ean);
       let precioHtml = "";
       if (enGanador) {
-        precioHtml = `<span class="lista-item-precio">${pesos(enGanador.precio * it.qty)}<small>${it.qty > 1 ? `${pesos(enGanador.precio)} c/u · ` : ""}${esc(ultimaComparacion.ganador.cadena)}</small></span>`;
+        precioHtml = `<span class="lista-item-precio">${pesos(enGanador.precio * it.qty)} · <small>${it.qty > 1 ? `${pesos(enGanador.precio)} c/u · ` : ""}${esc(ultimaComparacion.ganador.cadena)}</small></span>`;
       } else if (ultimaComparacion && ultimaComparacion.ganador) {
         precioHtml = `<span class="lista-item-precio lista-item-falta">Sin stock en ${esc(ultimaComparacion.ganador.cadena)}</span>`;
       } else if (it.precioRef) {
@@ -419,19 +671,57 @@
     return bestDir;
   }
 
-  async function compararLista() {
+  function mostrarEstadoActualizacion(texto, tipo) {
+    if (!estadoActualizacion) return;
+    estadoActualizacion.textContent = texto;
+    estadoActualizacion.classList.remove("is-error", "is-flash");
+    estadoActualizacion.hidden = false;
+    if (tipo === "error") {
+      estadoActualizacion.classList.add("is-error");
+    } else if (tipo === "ok") {
+      void estadoActualizacion.offsetWidth;
+      estadoActualizacion.classList.add("is-flash");
+    }
+  }
+
+  function resultadosVisiblesEnPantalla() {
+    if (!resultadosWrap || resultadosWrap.hidden) return false;
+    const rect = resultadosWrap.getBoundingClientRect();
+    const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+    return rect.top >= 0 && rect.top <= vh * 0.75;
+  }
+
+  async function compararLista(opts) {
+    if (comparando) return;
+    const forceRefresh = Boolean(opts && opts.forceRefresh);
     const items = window.MPLista.getAll();
     if (!items.length || !resultadosWrap) return;
 
+    zona = leerZona();
+    actualizarZonaUI();
+
+    const estabaOculto = resultadosWrap.hidden;
+    comparando = true;
     if (btnComparar) {
       btnComparar.disabled = true;
-      btnComparar.textContent = "Calculando precios…";
+      btnComparar.setAttribute("aria-busy", "true");
+      btnComparar.textContent = "Actualizando precios…";
+    }
+    mostrarEstadoActualizacion("Consultando precios vigentes…", "loading");
+    if (forceRefresh) {
+      cacheZonas.clear();
     }
     resultadosWrap.hidden = false;
-    resultadosWrap.innerHTML = '<p class="nota-campo">Consultando precios vigentes para tu lista…</p>';
+    if (estabaOculto) {
+      resultadosWrap.innerHTML = '<p class="nota-campo">Consultando precios vigentes para tu lista…</p>';
+    }
+
+    await new Promise((resolve) => requestAnimationFrame(resolve));
 
     try {
-      const datosItems = await Promise.all(items.map((it) => cargarZonaProducto(it.ean)));
+      const datosItems = await Promise.all(
+        items.map((it) => cargarZonaProducto(it.ean, forceRefresh))
+      );
       const porCadena = new Map();
       const combinada = [];
       let totalCombinado = 0;
@@ -488,6 +778,8 @@
         a.cadena.localeCompare(b.cadena, "es")
       );
 
+      const hora = new Date().toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
+
       if (!ranking.length) {
         ultimaComparacion = null;
         comparacionDesactualizada = false;
@@ -495,6 +787,10 @@
         resultadosWrap.innerHTML = zona && zona.nombre
           ? `<div class="lista-sin-datos">Ninguno de los productos de tu lista apareció hoy en <strong>${esc(zona.nombre)}</strong>. Probá elegir otra localidad cercana arriba o quitá la localidad para ver mínimos del país.</div>`
           : '<div class="lista-sin-datos">No encontramos datos vigentes para comparar estos productos hoy.</div>';
+        mostrarEstadoActualizacion(`✓ Precios actualizados a las ${hora}`, "ok");
+        resultadosWrap.classList.remove("is-updated");
+        void resultadosWrap.offsetWidth;
+        resultadosWrap.classList.add("is-updated");
         return;
       }
 
@@ -519,7 +815,7 @@
       if (avisoCambios) avisoCambios.hidden = true;
 
       const avisoLocal = !(zona && zona.nombre)
-        ? `<p class="lista-aviso-local">Estás viendo <strong>mínimos nacionales</strong>. Elegí tu localidad arriba (o <button type="button" class="lista-link-btn" data-zona-cambiar>tocá acá</button>) para ver qué sucursal cercana te conviene.</p>`
+        ? `<p class="lista-aviso-local">Estás viendo <strong>mínimos nacionales</strong>. Elegí tu localidad arriba (o <button type="button" class="lista-link-btn" data-lista-zona-cambiar>tocá acá</button>) para ver qué sucursal cercana te conviene.</p>`
         : "";
 
       const ahorroHtml = ahorro > 0
@@ -600,20 +896,32 @@
         ${detalleHtml}
         ${fechaTexto ? `<p class="nota-campo">Precios oficiales SEPA relevados el ${esc(fechaTexto)}.</p>` : ""}`;
 
+      mostrarEstadoActualizacion(`✓ Precios actualizados a las ${hora}`, "ok");
+      resultadosWrap.classList.remove("is-updated");
+      void resultadosWrap.offsetWidth;
+      resultadosWrap.classList.add("is-updated");
+
       renderLista();
-      requestAnimationFrame(() => {
-        resultadosWrap.scrollIntoView({ behavior: "smooth", block: "start" });
-      });
+      if (estabaOculto || !resultadosVisiblesEnPantalla()) {
+        requestAnimationFrame(() => {
+          resultadosWrap.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+      }
+    } catch (err) {
+      resultadosWrap.innerHTML = '<div class="lista-sin-datos">No pudimos actualizar los precios en este momento. Revisá tu conexión y volvé a intentar.</div>';
+      mostrarEstadoActualizacion("No pudimos actualizar los precios ahora. Revisá tu conexión y volvé a intentar.", "error");
     } finally {
+      comparando = false;
       if (btnComparar) {
         btnComparar.disabled = window.MPLista.count() === 0;
+        btnComparar.removeAttribute("aria-busy");
         btnComparar.textContent = "Actualizar precios y comparar";
       }
     }
   }
 
   if (btnComparar) {
-    btnComparar.addEventListener("click", compararLista);
+    btnComparar.addEventListener("click", () => compararLista({ forceRefresh: true }));
   }
 
   function construirTextoCompartir() {
@@ -700,7 +1008,7 @@
     for (const parte of rawItems.split(",").slice(0, 60)) {
       const [rawEan, rawQty] = parte.split(":");
       const ean = (rawEan || "").trim();
-      if (!/^[A-Za-z0-9_-]{4,24}$/.test(ean) || vistos.has(ean)) continue;
+      if (!/^[A-Za-z0-9_-]{4,64}$/.test(ean) || vistos.has(ean)) continue;
       vistos.add(ean);
       const qNum = parseInt(rawQty || "1", 10);
       const qty = Number.isFinite(qNum) && qNum >= 1 ? Math.min(99, qNum) : 1;
@@ -778,9 +1086,16 @@
   });
 
   document.addEventListener("mp:zona", (e) => {
-    zona = (e && e.detail) || leerZona();
+    zona = (e && "detail" in e) ? e.detail : leerZona();
     actualizarZonaUI();
-    marcarDesactualizada();
+    if (zonaPicker && !zonaPicker.hidden) {
+      cerrarPickerZona();
+    }
+    if (ultimaComparacion && window.MPLista.count() > 0 && !comparando) {
+      compararLista({ forceRefresh: false });
+    } else {
+      marcarDesactualizada();
+    }
   });
 
   actualizarZonaUI();

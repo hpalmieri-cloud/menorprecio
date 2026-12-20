@@ -52,6 +52,8 @@
   let repetidas = new Set();
   let sugerencias = [];
   let activo = -1;
+  let destacarTimer = null;
+  let ultimoPointerSelect = 0;
 
   const norm = (s) => (s || "")
     .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
@@ -114,12 +116,10 @@
     input.setAttribute("aria-expanded", "true");
   }
 
-  function buscar(texto) {
+  function filtrarLocalidades(texto, minLen) {
     const q = norm(texto);
-    if (q.length < 3) {
-      ocultar();
-      return;
-    }
+    const min = minLen == null ? 3 : minLen;
+    if (q.length < min) return [];
     const empiezan = [];
     const contienen = [];
     for (const l of datos || []) {
@@ -132,7 +132,16 @@
         contienen.push(l);
       }
     }
-    sugerencias = empiezan.concat(contienen).slice(0, 8);
+    return empiezan.concat(contienen).slice(0, 8);
+  }
+
+  function buscar(texto) {
+    const q = norm(texto);
+    if (q.length < 3) {
+      ocultar();
+      return;
+    }
+    sugerencias = filtrarLocalidades(texto, 3);
     activo = -1;
     pintarLista(sugerencias);
   }
@@ -187,6 +196,9 @@
       try {
         localStorage.removeItem(CLAVE);
       } catch (e) { /* modo privado */ }
+      input.value = "";
+      if (estado) estado.textContent = "";
+      document.dispatchEvent(new CustomEvent("mp:zona", { detail: null }));
       return;
     }
     try {
@@ -283,6 +295,26 @@
     document.dispatchEvent(new CustomEvent("mp:zona", { detail: null }));
   }
 
+  function enfocarSelectorHeader() {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    try {
+      input.focus({ preventScroll: true });
+    } catch (e) {
+      input.focus();
+    }
+    input.select();
+    input.classList.remove("zona-destacar");
+    void input.offsetWidth;
+    input.classList.add("zona-destacar");
+    clearTimeout(destacarTimer);
+    destacarTimer = setTimeout(() => {
+      input.classList.remove("zona-destacar");
+    }, 1200);
+    cargar().then(() => {
+      if (norm(input.value).length >= 3) buscar(input.value);
+    });
+  }
+
   document.addEventListener("click", (e) => {
     if (e.target.closest("[data-zona-quitar]")) {
       e.preventDefault();
@@ -291,8 +323,7 @@
     }
     if (e.target.closest("[data-zona-cambiar]")) {
       e.preventDefault();
-      input.focus();
-      input.select();
+      enfocarSelectorHeader();
     }
   });
 
@@ -375,14 +406,22 @@
     });
   });
 
-  input.addEventListener("blur", () => setTimeout(ocultar, 120));
+  input.addEventListener("blur", () => setTimeout(ocultar, 220));
 
-  lista.addEventListener("mousedown", (e) => {
+  function seleccionarSugerencia(e, esPointer) {
     const li = e.target.closest("li[data-i]");
     if (!li) return;
-    e.preventDefault();
+    if (esPointer) {
+      e.preventDefault();
+      ultimoPointerSelect = Date.now();
+    } else if (Date.now() - ultimoPointerSelect < 400) {
+      return;
+    }
     elegir(sugerencias[Number(li.dataset.i)]);
-  });
+  }
+
+  lista.addEventListener("pointerdown", (e) => seleccionarSugerencia(e, true));
+  lista.addEventListener("click", (e) => seleccionarSugerencia(e, false));
 
   input.addEventListener("keydown", (e) => {
     if (lista.hidden || !sugerencias.length) return;
@@ -401,34 +440,46 @@
     }
   });
 
+  function detectarGPS(onStatus) {
+    const informar = (msg) => {
+      if (estado) estado.textContent = msg;
+      if (typeof onStatus === "function") onStatus(msg);
+    };
+    cerrarAviso(false);
+    if (!navigator.geolocation) {
+      informar("Sin geolocalización");
+      return;
+    }
+    informar("Ubicando…");
+    navigator.geolocation.getCurrentPosition(async (pos) => {
+      await cargar();
+      const lat = pos.coords.latitude;
+      const lng = pos.coords.longitude;
+      let mejor = null;
+      let dist = Infinity;
+      for (const l of datos) {
+        const dy = l[3] - lat;
+        const dx = (l[4] - lng) * Math.cos((lat * Math.PI) / 180);
+        const d2 = dy * dy + dx * dx;
+        if (d2 < dist) {
+          dist = d2;
+          mejor = l;
+        }
+      }
+      if (mejor) {
+        informar("");
+        elegir(mejor);
+      } else {
+        informar("No encontramos una localidad cercana");
+      }
+    }, () => {
+      informar("No pudimos ubicarte");
+    }, { enableHighAccuracy: false, timeout: 9000, maximumAge: 600000 });
+  }
+
   if (gps) {
     gps.addEventListener("click", () => {
-      cerrarAviso(false);
-      if (!navigator.geolocation) {
-        if (estado) estado.textContent = "Sin geolocalización";
-        return;
-      }
-      if (estado) estado.textContent = "Ubicando…";
-      navigator.geolocation.getCurrentPosition(async (pos) => {
-        await cargar();
-        const lat = pos.coords.latitude;
-        const lng = pos.coords.longitude;
-        let mejor = null;
-        let dist = Infinity;
-        for (const l of datos) {
-          const dy = l[3] - lat;
-          const dx = (l[4] - lng) * Math.cos((lat * Math.PI) / 180);
-          const d2 = dy * dy + dx * dx;
-          if (d2 < dist) {
-            dist = d2;
-            mejor = l;
-          }
-        }
-        if (mejor) elegir(mejor);
-        else if (estado) estado.textContent = "";
-      }, () => {
-        if (estado) estado.textContent = "No pudimos ubicarte";
-      }, { enableHighAccuracy: false, timeout: 9000, maximumAge: 600000 });
+      detectarGPS();
     });
   }
 
@@ -462,6 +513,22 @@
     setTimeout(mostrarAvisoSiCorresponde, 350);
   }
 
+  window.MPZona = {
+    get() {
+      try { return JSON.parse(localStorage.getItem(CLAVE) || "null"); } catch (e) { return null; }
+    },
+    cargar() {
+      return cargar().then(() => ({ localidades: datos || [], provincias, slugs, repetidas }));
+    },
+    buscar(texto, minLen) {
+      return filtrarLocalidades(texto, minLen == null ? 2 : minLen);
+    },
+    elegir(loc) { elegir(loc); },
+    quitar() { quitarZona(); },
+    detectarGPS(onStatus) { detectarGPS(onStatus); },
+    enfocar() { enfocarSelectorHeader(); },
+  };
+
   cargar().then(() => {
     if (!guardada || !guardada.iso) return;
     const vigente = zonaVigente(guardada);
@@ -471,6 +538,9 @@
       try {
         localStorage.removeItem(CLAVE);
       } catch (e) { /* modo privado */ }
+      input.value = "";
+      if (estado) estado.textContent = "";
+      document.dispatchEvent(new CustomEvent("mp:zona", { detail: null }));
       mostrarAvisoSiCorresponde();
       return;
     }

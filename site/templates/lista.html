@@ -55,12 +55,32 @@
         <h2>Comparar súper más barato</h2>
         <p class="lista-zona-info">
           <span id="lista-zona-texto">Sin localidad elegida</span>
-          · <button type="button" class="lista-link-btn" data-zona-cambiar>Cambiar</button>
+          · <button type="button" id="lista-btn-zona-cambiar" class="lista-link-btn" data-lista-zona-cambiar aria-expanded="false" aria-controls="lista-zona-picker">Cambiar</button>
         </p>
+
+        <div id="lista-zona-picker" class="lista-zona-picker" hidden>
+          <label class="sr" for="lista-zona-input">Elegí o cambiá tu localidad</label>
+          <div class="lista-zona-picker-row">
+            <input id="lista-zona-input" type="search"
+                   placeholder="Escribí tu localidad (ej.: Rosario, Palermo…)"
+                   autocomplete="off" aria-autocomplete="list"
+                   aria-controls="lista-zona-sugerencias" aria-expanded="false">
+            <button type="button" id="lista-zona-gps" class="btn-secundario lista-zona-gps-btn"
+                    title="Detectar mi ubicación automáticamente">📍 Mi ubicación</button>
+          </div>
+          <ul id="lista-zona-sugerencias" class="lista-zona-sugerencias" role="listbox" hidden></ul>
+          <p id="lista-zona-picker-estado" class="nota-campo lista-zona-picker-estado" aria-live="polite" hidden></p>
+          <div class="lista-zona-picker-acciones">
+            <button type="button" id="lista-zona-quitar" class="lista-link-btn">Ver mínimos de todo el país</button>
+            <button type="button" id="lista-zona-cerrar" class="lista-link-btn">Cerrar</button>
+          </div>
+        </div>
 
         <button type="button" id="lista-btn-comparar" class="btn-lista-comparar" disabled>
           Actualizar precios y comparar
         </button>
+
+        <p id="lista-estado-actualizacion" class="lista-estado-actualizacion" aria-live="polite" hidden></p>
 
         <p id="lista-aviso-cambios" class="lista-aviso-cambios" hidden>
           Modificaste la lista o la localidad. Tocá <strong>Actualizar precios y comparar</strong> para recalcular el total.
