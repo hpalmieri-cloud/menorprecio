@@ -76,6 +76,49 @@
           </div>
         </div>
 
+        <div class="lista-tarjetas-bloque" id="lista-tarjetas-bloque">
+          <div class="lista-tarjetas-bar">
+            <span id="lista-tarjetas-resumen">💳 Sin tarjetas elegidas</span>
+            <button type="button" id="lista-btn-tarjetas" class="lista-link-btn" aria-expanded="false" aria-controls="lista-tarjetas-panel">Elegir</button>
+          </div>
+          <div id="lista-tarjetas-panel" class="lista-tarjetas-panel" hidden>
+            <p class="nota-campo lista-tarjetas-nota">
+              Tildá tus billeteras o bancos para calcular el total con reintegro. Se guarda solo en este navegador (sin registro ni datos de tarjetas).
+            </p>
+            <div id="lista-tarjetas-grupos" class="lista-tarjetas-grupos"></div>
+            <details class="lista-manual-box" id="lista-manual-box">
+              <summary>+ Agregar un descuento propio (opcional)</summary>
+              <div class="lista-manual-grid">
+                <label>
+                  <span>Cadena</span>
+                  <select id="lista-manual-cadena">
+                    <option value="">Cualquier cadena</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Descuento (%)</span>
+                  <input id="lista-manual-pct" type="number" min="1" max="80" step="1" placeholder="Ej.: 20">
+                </label>
+                <label>
+                  <span>Tope ($) opcional</span>
+                  <input id="lista-manual-tope" type="number" min="0" step="500" placeholder="Sin tope">
+                </label>
+              </div>
+              <div class="lista-manual-acciones">
+                <button type="button" id="lista-manual-aplicar" class="btn-secundario">Aplicar descuento propio</button>
+                <button type="button" id="lista-manual-quitar" class="lista-link-btn" hidden>Quitar</button>
+              </div>
+            </details>
+            <div class="lista-tarjetas-foot">
+              <a href="/descuentos/" class="lista-link-btn">Ver calendario de descuentos →</a>
+              <div class="lista-tarjetas-foot-der">
+                <button type="button" id="lista-tarjetas-limpiar" class="lista-link-btn lista-btn-peligro" hidden>Limpiar</button>
+                <button type="button" id="lista-tarjetas-cerrar" class="lista-link-btn">Listo</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <button type="button" id="lista-btn-comparar" class="btn-lista-comparar" disabled>
           Actualizar precios y comparar
         </button>
@@ -115,5 +158,6 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="/assets/tarjetas-store.js?v={{ version }}" defer></script>
 <script src="/assets/lista.js?v={{ version }}" defer></script>
 {% endblock %}

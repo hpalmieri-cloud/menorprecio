@@ -1,0 +1,232 @@
+{% extends "base.html" %}
+
+{% block head %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Inicio",
+      "item": "https://menorprecio.com.ar/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Descuentos con tarjetas y billeteras",
+      "item": "https://menorprecio.com.ar/descuentos/"
+    }
+  ]
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "¿Cómo se calcula el tope de reintegro real en el supermercado?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Si una promoción ofrece 25% con tope de $20.000 por compra, se aprovecha al máximo gastando $80.000. En compras mayores a ese monto el reintegro sigue siendo $20.000, por lo que el porcentaje real baja. En Menor Precio calculamos ese tope automáticamente sobre el total de tu lista."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "¿Cómo combino estos descuentos con mi lista de compra?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Tildá acá qué bancos, billeteras o clubes tenés (se guardan solo en tu navegador, sin registro ni números de tarjeta). Luego abrí tu Lista de compra y tocá Actualizar precios y comparar para ver cuánto pagás hoy y qué día de la semana te conviene más."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "¿Qué pasa cuando vence una promoción bancaria?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Cada descuento tiene una fecha de vigencia cargada. Apenas vence, el sistema lo oculta automáticamente para no mostrarte información desactualizada."
+      }
+    }
+  ]
+}
+</script>
+{% endblock %}
+
+{% block contenido %}
+<nav class="migas contenedor" aria-label="Ruta">
+  <a href="/">Inicio</a> › <span>Descuentos con tarjetas y billeteras</span>
+</nav>
+
+<article class="contenedor desc-pagina">
+  <header class="ficha-cabecera stats-cabecera">
+    <div class="stats-cabecera-texto">
+      <h1>Descuentos en supermercados por día y tarjeta</h1>
+      <p class="ficha-meta">
+        Calendario gratuito y sin registro con las promociones de bancos, billeteras virtuales y clubes en las principales cadenas de Argentina.
+        Última revisión: <strong>{{ descuentos_actualizado }}</strong>.
+      </p>
+    </div>
+    <div class="stats-acciones">
+      <a class="btn-primario btn-verde" href="/lista/">Calcular mi lista con tus tarjetas →</a>
+    </div>
+  </header>
+
+  <section class="panel-precios" aria-label="Resumen de promociones vigentes">
+    <div class="dato">
+      <span class="etiqueta">Promos vigentes</span>
+      <strong class="cifra destacada" id="desc-resumen-promos">{{ descuentos_resumen.total_promos }}</strong>
+      <span class="pct">con vencimiento automático</span>
+    </div>
+    <div class="dato">
+      <span class="etiqueta">Cadenas cubiertas</span>
+      <strong class="cifra">{{ descuentos_resumen.total_cadenas }}</strong>
+      <span class="pct">Carrefour, COTO, DIA, Jumbo/Disco/Vea, ChangoMâs y más</span>
+    </div>
+    <div class="dato">
+      <span class="etiqueta">Bancos y billeteras</span>
+      <strong class="cifra">{{ descuentos_resumen.total_medios }}</strong>
+      <span class="pct">medios de pago y beneficios activos</span>
+    </div>
+    <div class="dato">
+      <span class="etiqueta">Precio</span>
+      <strong class="cifra destacada">Gratis</strong>
+      <span class="pct">sin registro ni suscripción</span>
+    </div>
+  </section>
+
+  <section class="bloque desc-mis-tarjetas" id="desc-mis-tarjetas" aria-label="Elegí tus tarjetas y billeteras">
+    <div class="desc-mis-head">
+      <div>
+        <h2>Tus tarjetas y billeteras</h2>
+        <p class="nota-campo">
+          Tildá las que usás. Se guardan únicamente en este navegador (no pedimos números de tarjeta ni correo) y se aplican automáticamente en tu <a href="/lista/">Lista de compra</a>.
+        </p>
+      </div>
+      <div class="desc-mis-acciones">
+        <span class="desc-mis-badge" id="desc-mis-contador">0 elegidas</span>
+        <button type="button" id="desc-btn-limpiar-mias" class="lista-link-btn lista-btn-peligro" hidden>Limpiar</button>
+      </div>
+    </div>
+
+    <div class="desc-grupos">
+      {% for g in descuentos_medios_grupos %}
+      <div class="desc-grupo">
+        <span class="desc-grupo-titulo">{{ g.grupo }}</span>
+        <div class="desc-chips">
+          {% for m in g['items'] %}
+          <button type="button" class="tarjetas-chip" data-medio-toggle="{{ m.id }}" aria-pressed="false">{{ m.corto }}</button>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <div class="desc-mis-foot">
+      <a href="/lista/" class="btn-primario">Ir a comparar mi lista con estas tarjetas →</a>
+    </div>
+  </section>
+
+  <section class="bloque" aria-label="Filtrar descuentos vigentes">
+    <div class="desc-filtros">
+      <div class="desc-dias-pills" role="group" aria-label="Filtrar por día">
+        <button type="button" class="desc-dia-btn is-active" data-dia="todos">Todos los días</button>
+        <button type="button" class="desc-dia-btn" data-dia="hoy" id="desc-btn-hoy">Hoy</button>
+        <button type="button" class="desc-dia-btn" data-dia="1">Lun</button>
+        <button type="button" class="desc-dia-btn" data-dia="2">Mar</button>
+        <button type="button" class="desc-dia-btn" data-dia="3">Mié</button>
+        <button type="button" class="desc-dia-btn" data-dia="4">Jue</button>
+        <button type="button" class="desc-dia-btn" data-dia="5">Vie</button>
+        <button type="button" class="desc-dia-btn" data-dia="6">Sáb</button>
+        <button type="button" class="desc-dia-btn" data-dia="0">Dom</button>
+      </div>
+
+      <div class="desc-selects">
+        <label>
+          <span class="sr">Filtrar por supermercado</span>
+          <select id="desc-filtro-cadena">
+            <option value="">Todos los supermercados</option>
+            {% for c in descuentos_cadenas %}
+            <option value="{{ c.id }}">{{ c.nombre }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>
+          <span class="sr">Filtrar por banco o billetera</span>
+          <select id="desc-filtro-medio">
+            <option value="">Todos los bancos y billeteras</option>
+            {% for m in descuentos_medios %}
+            <option value="{{ m.id }}">{{ m.nombre }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="desc-check-label">
+          <input type="checkbox" id="desc-solo-mias">
+          <span>Solo mis tarjetas elegidas</span>
+        </label>
+      </div>
+    </div>
+
+    <p class="nota-campo desc-contador" id="desc-contador">Mostrando {{ descuentos_promos|length }} promociones vigentes</p>
+
+    <div class="desc-grid" id="desc-grid">
+      {% for p in descuentos_promos %}
+      <article class="desc-card"
+               data-cadena="{{ p.cadena_id }}"
+               data-medios="{{ p.medios_ids_csv }}"
+               data-dias="{{ p.dias_csv }}"
+               data-fechas="{{ p.fechas_csv }}"
+               data-desde="{{ p.desde }}"
+               data-hasta="{{ p.hasta }}"
+               style="--cadena-color: {{ p.cadena_color }};">
+        <header class="desc-card-top">
+          <span class="desc-cadena-badge">{{ p.cadena_nombre }}</span>
+          <span class="desc-pct-badge">{{ p.porcentaje_txt }}% OFF</span>
+        </header>
+        <h3 class="desc-card-titulo">{{ p.medio_nombre }}</h3>
+        <div class="desc-card-meta">
+          <span class="desc-meta-pill desc-meta-dia">{{ p.dias_texto }}</span>
+          <span class="desc-meta-pill">{{ p.canal_texto }}</span>
+        </div>
+        <p class="desc-card-tope">
+          <strong>{{ p.tope_texto }}</strong>
+          {% if p.gasto_tope_texto %}<small> · {{ p.gasto_tope_texto }}</small>{% endif %}
+          {% if p.minimo_texto %}<br><small>{{ p.minimo_texto }}</small>{% endif %}
+        </p>
+        <p class="desc-card-cond">{{ p.condicion }}</p>
+        <footer class="desc-card-foot">
+          <span class="desc-vigencia">{{ p.vigencia_texto }}</span>
+          <div class="desc-card-links">
+            <a href="{{ p.fuente_url }}" target="_blank" rel="noopener noreferrer nofollow">Fuente oficial ↗</a>
+            <a href="{{ p.reportar_url }}">¿Cambió esta promo? Avisanos</a>
+          </div>
+        </footer>
+      </article>
+      {% endfor %}
+    </div>
+
+    <div id="desc-vacio" class="lista-vacio desc-vacio" hidden>
+      <p><strong>No hay promociones que coincidan con estos filtros.</strong> Probá elegir otro día o desactivar “Solo mis tarjetas elegidas”.</p>
+      <button type="button" id="desc-btn-reset" class="btn-secundario">Ver todas las promociones</button>
+    </div>
+  </section>
+
+  <section class="bloque editorial-lista">
+    <h2>Cómo mantenemos esta información al día</h2>
+    <p>
+      A diferencia de los precios de góndola (que salen todos los días del sistema oficial SEPA), cada banco y billetera
+      publica sus promociones por separado y puede cambiarlas sin aviso. Por eso, en esta primera versión cubrimos las
+      <strong>cadenas más grandes y los medios de pago más usados</strong>, con fecha de vencimiento automática: si una
+      promoción vence, deja de mostrarse sola. Tomá los totales con descuento como una <strong>estimación orientativa</strong>
+      y verificá exclusiones (carnicería, electro, bebidas con alcohol o pago con dinero en cuenta) antes de abonar.
+    </p>
+  </section>
+</article>
+{% endblock %}
+
+{% block scripts %}
+<script src="/assets/tarjetas-store.js?v={{ version }}" defer></script>
+<script src="/assets/descuentos.js?v={{ version }}" defer></script>
+{% endblock %}

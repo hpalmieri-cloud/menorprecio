@@ -32,6 +32,7 @@
             <option value="Sugerencia o comentario">Sugerencia o comentario</option>
             <option value="Precio mal informado">Precio mal informado</option>
             <option value="Producto o comercio faltante">Producto o comercio faltante</option>
+            <option value="Actualización de descuento bancario">Actualización de descuento bancario</option>
             <option value="Prensa o difusión institucional">Prensa o difusión institucional</option>
             <option value="Otro">Otro motivo</option>
           </select>
@@ -72,6 +73,21 @@
     const btn = document.getElementById('btn-enviar');
 
     if (!form) return;
+
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const motivoParam = params.get('motivo');
+      const detalleParam = params.get('detalle');
+      const selMotivo = document.getElementById('motivo');
+      const txtMensaje = document.getElementById('mensaje');
+      if (motivoParam && selMotivo) {
+        const existe = Array.from(selMotivo.options).some(o => o.value === motivoParam);
+        if (existe) selMotivo.value = motivoParam;
+      }
+      if (detalleParam && txtMensaje && !txtMensaje.value) {
+        txtMensaje.value = 'Hola, aviso que cambió esta promoción:\n' + detalleParam + '\n\nDetalle del cambio: ';
+      }
+    } catch (e) {}
 
     form.addEventListener('submit', function(e) {
       e.preventDefault();

@@ -26,6 +26,7 @@ from config import (
     PRODUCTOS_PARQUET,
     SITE,
 )
+from descuentos import generar_descuentos
 from estadisticas import generar_estadisticas
 from guias import GUIAS, TEXTOS_CATEGORIA
 from ofertas import TIENDAS_ELECTRO, generar_ofertas
@@ -1137,6 +1138,25 @@ def main() -> None:
         ),
     ), encoding="utf-8")
 
+    # --- descuentos bancarios, tarjetas y billeteras ---
+    descuentos_ctx = generar_descuentos(
+        fecha=fecha,
+        destino_json=datos_dir / "descuentos.json",
+    )
+    descuentos_dir = DIST / "descuentos"
+    descuentos_dir.mkdir(parents=True, exist_ok=True)
+    (descuentos_dir / "index.html").write_text(env.get_template("descuentos.html").render(
+        **ctx_base,
+        **descuentos_ctx,
+        ruta="/descuentos/",
+        titulo="Descuentos en supermercados por día y tarjeta hoy — Menor Precio",
+        descripcion=(
+            f"Calendario gratuito de descuentos con tarjetas, bancos y billeteras en Carrefour, COTO, DIA, "
+            f"Jumbo, Disco, Vea, ChangoMâs y más ({descuentos_ctx['descuentos_resumen']['total_promos']} promos vigentes). "
+            f"Combinalos con tu lista de compra."
+        ),
+    ), encoding="utf-8")
+
     # --- assets y páginas fijas ---
     shutil.copytree(SITE / "static", DIST / "assets", dirs_exist_ok=True)
 
@@ -1161,6 +1181,7 @@ def main() -> None:
         f"- [Precios por provincia y zona]({BASE_URL}/precios/zona/): Rankings de precios más bajos por provincia y localidad.",
         f"- [Ofertas y folletos de hoy]({BASE_URL}/ofertas/): Promociones vigentes y catálogos oficiales de supermercados.",
         f"- [Lista de compra]({BASE_URL}/lista/): Armá tu lista y compará el total de compra por supermercado cercano.",
+        f"- [Descuentos con tarjetas y billeteras]({BASE_URL}/descuentos/): Calendario de promociones bancarias vigentes por día y supermercado.",
         f"- [Estadísticas y datos abiertos]({BASE_URL}/estadisticas/): Brechas de precios y descargas en CSV y JSON (CC BY 4.0).",
         f"- [Cómo funciona y metodología]({BASE_URL}/precios/como-funciona/): Origen de datos SEPA y criterio de limpieza.",
         "",
@@ -1199,7 +1220,7 @@ def main() -> None:
         encoding="utf-8",
     )
 
-    urls = ["/", "/precios/", "/ofertas/", "/lista/", "/estadisticas/", "/guias/", "/precios/zona/",
+    urls = ["/", "/precios/", "/ofertas/", "/descuentos/", "/lista/", "/estadisticas/", "/guias/", "/precios/zona/",
             "/precios/como-funciona/", "/privacidad", "/terminos", "/contacto"]
     urls += [f"/guias/{g['slug']}/" for g in GUIAS]
     urls += [f"/precios/{c['slug']}/" for c in categorias_ctx]

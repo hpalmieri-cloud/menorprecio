@@ -21,6 +21,18 @@
   const zonaQuitarBtn = document.getElementById("lista-zona-quitar");
   const zonaCerrarBtn = document.getElementById("lista-zona-cerrar");
   const btnComparar = document.getElementById("lista-btn-comparar");
+  const tarjetasResumen = document.getElementById("lista-tarjetas-resumen");
+  const btnTarjetas = document.getElementById("lista-btn-tarjetas");
+  const tarjetasPanel = document.getElementById("lista-tarjetas-panel");
+  const tarjetasGrupos = document.getElementById("lista-tarjetas-grupos");
+  const manualBox = document.getElementById("lista-manual-box");
+  const manualCadena = document.getElementById("lista-manual-cadena");
+  const manualPct = document.getElementById("lista-manual-pct");
+  const manualTope = document.getElementById("lista-manual-tope");
+  const manualAplicar = document.getElementById("lista-manual-aplicar");
+  const manualQuitar = document.getElementById("lista-manual-quitar");
+  const tarjetasLimpiar = document.getElementById("lista-tarjetas-limpiar");
+  const tarjetasCerrar = document.getElementById("lista-tarjetas-cerrar");
   const estadoActualizacion = document.getElementById("lista-estado-actualizacion");
   const avisoCambios = document.getElementById("lista-aviso-cambios");
   const btnWhatsapp = document.getElementById("lista-btn-whatsapp");
@@ -46,6 +58,9 @@
   let pickerActivo = -1;
   let pickerTimer = null;
   let pickerUltimoPointer = 0;
+  let catalogoDescuentos = null;
+  let tarjetasRenderizadas = false;
+  let modoDiaDescuento = "hoy";
 
   const norm = (s) => (s || "")
     .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
@@ -691,6 +706,198 @@
     return rect.top >= 0 && rect.top <= vh * 0.75;
   }
 
+  function actualizarResumenTarjetas() {
+    if (!tarjetasResumen) return;
+    if (!window.MPTarjetas) {
+      tarjetasResumen.textContent = "💳 Sin tarjetas elegidas";
+      if (tarjetasLimpiar) tarjetasLimpiar.hidden = true;
+      return;
+    }
+    const estado = window.MPTarjetas.get();
+    const nMedios = estado.medios.length;
+    const tieneManual = Boolean(estado.manual && estado.manual.activo);
+    const total = nMedios + (tieneManual ? 1 : 0);
+
+    if (total === 0) {
+      tarjetasResumen.innerHTML = "💳 <span>Sin tarjetas elegidas</span>";
+    } else {
+      const nombres = estado.medios.slice(0, 2).map((id) => {
+        if (catalogoDescuentos && Array.isArray(catalogoDescuentos.medios)) {
+          const hit = catalogoDescuentos.medios.find((m) => m.id === id);
+          if (hit) return hit.corto || hit.nombre;
+        }
+        return id;
+      });
+      if (tieneManual) nombres.push(`${estado.manual.porcentaje}% propio`);
+      const extra = total > nombres.length ? ` +${total - nombres.length}` : "";
+      tarjetasResumen.innerHTML = `💳 <strong>${total === 1 ? "1 tarjeta/beneficio" : `${total} activos`}</strong> <small class="lista-tarjetas-preview">${esc(nombres.join(", ") + extra)}</small>`;
+    }
+
+    if (btnTarjetas) {
+      btnTarjetas.textContent = tarjetasPanel && !tarjetasPanel.hidden
+        ? "Ocultar"
+        : (total > 0 ? "Cambiar" : "Elegir");
+    }
+    if (tarjetasLimpiar) tarjetasLimpiar.hidden = total === 0;
+    if (manualQuitar) manualQuitar.hidden = !tieneManual;
+
+    if (tarjetasGrupos) {
+      const set = new Set(estado.medios);
+      tarjetasGrupos.querySelectorAll("[data-lista-medio]").forEach((btn) => {
+        const on = set.has(btn.dataset.listaMedio);
+        btn.classList.toggle("is-active", on);
+        btn.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+    }
+  }
+
+  function poblarInputsManual() {
+    if (!window.MPTarjetas) return;
+    const manual = window.MPTarjetas.get().manual;
+    if (manualCadena && catalogoDescuentos && Array.isArray(catalogoDescuentos.cadenas)) {
+      const prev = manualCadena.value;
+      if (manualCadena.options.length <= 1) {
+        for (const c of catalogoDescuentos.cadenas) {
+          const opt = document.createElement("option");
+          opt.value = c.id;
+          opt.textContent = c.nombre;
+          manualCadena.appendChild(opt);
+        }
+      }
+      manualCadena.value = (manual && manual.activo ? manual.cadenaId : prev) || "";
+    }
+    if (manual && manual.activo) {
+      if (manualPct) manualPct.value = String(manual.porcentaje);
+      if (manualTope) manualTope.value = manual.tope > 0 ? String(manual.tope) : "";
+    }
+  }
+
+  async function asegurarPanelTarjetas() {
+    if (!window.MPTarjetas) return;
+    if (!catalogoDescuentos) {
+      catalogoDescuentos = await window.MPTarjetas.cargarCatalogo();
+    }
+    if (tarjetasGrupos && !tarjetasRenderizadas) {
+      if (catalogoDescuentos && Array.isArray(catalogoDescuentos.medios) && catalogoDescuentos.medios.length) {
+        const gruposMap = new Map();
+        for (const m of catalogoDescuentos.medios) {
+          if (!gruposMap.has(m.grupo)) gruposMap.set(m.grupo, []);
+          gruposMap.get(m.grupo).push(m);
+        }
+        tarjetasGrupos.innerHTML = Array.from(gruposMap.entries()).map(([grupo, items]) => `
+          <div class="lista-tarjeta-grupo">
+            <span class="lista-tarjeta-grupo-titulo">${esc(grupo)}</span>
+            <div class="lista-tarjeta-chips">
+              ${items.map((m) => `<button type="button" class="tarjetas-chip" data-lista-medio="${esc(m.id)}" aria-pressed="false">${esc(m.corto || m.nombre)}</button>`).join("")}
+            </div>
+          </div>`).join("");
+        tarjetasRenderizadas = true;
+      } else {
+        tarjetasGrupos.innerHTML = '<p class="nota-campo">No pudimos cargar el listado de bancos ahora. Podés usar el descuento propio de abajo.</p>';
+      }
+    }
+    poblarInputsManual();
+    actualizarResumenTarjetas();
+  }
+
+  async function abrirPanelTarjetas() {
+    if (!tarjetasPanel) return;
+    tarjetasPanel.hidden = false;
+    if (btnTarjetas) {
+      btnTarjetas.setAttribute("aria-expanded", "true");
+      btnTarjetas.textContent = "Ocultar";
+    }
+    await asegurarPanelTarjetas();
+  }
+
+  function cerrarPanelTarjetas() {
+    if (!tarjetasPanel) return;
+    tarjetasPanel.hidden = true;
+    if (btnTarjetas) {
+      btnTarjetas.setAttribute("aria-expanded", "false");
+    }
+    actualizarResumenTarjetas();
+  }
+
+  if (btnTarjetas) {
+    btnTarjetas.addEventListener("click", () => {
+      if (tarjetasPanel && !tarjetasPanel.hidden) cerrarPanelTarjetas();
+      else abrirPanelTarjetas();
+    });
+  }
+
+  if (tarjetasCerrar) {
+    tarjetasCerrar.addEventListener("click", cerrarPanelTarjetas);
+  }
+
+  if (tarjetasLimpiar) {
+    tarjetasLimpiar.addEventListener("click", () => {
+      if (window.MPTarjetas) window.MPTarjetas.clear();
+      if (manualPct) manualPct.value = "";
+      if (manualTope) manualTope.value = "";
+      if (manualCadena) manualCadena.value = "";
+    });
+  }
+
+  if (tarjetasGrupos) {
+    tarjetasGrupos.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-lista-medio]");
+      if (!btn || !window.MPTarjetas) return;
+      window.MPTarjetas.toggleMedio(btn.dataset.listaMedio);
+    });
+  }
+
+  if (manualAplicar) {
+    manualAplicar.addEventListener("click", () => {
+      if (!window.MPTarjetas) return;
+      const pct = parseFloat((manualPct && manualPct.value) || "0");
+      if (!Number.isFinite(pct) || pct < 1 || pct > 80) {
+        if (manualPct) manualPct.focus();
+        return;
+      }
+      const tope = Math.max(0, Math.round(parseFloat((manualTope && manualTope.value) || "0") || 0));
+      const cadenaId = (manualCadena && manualCadena.value) || "";
+      window.MPTarjetas.setManual({
+        activo: true,
+        cadenaId,
+        porcentaje: pct,
+        tope,
+        etiqueta: `${pct}% propio`,
+      });
+      if (manualBox) manualBox.open = false;
+    });
+  }
+
+  if (manualQuitar) {
+    manualQuitar.addEventListener("click", () => {
+      if (!window.MPTarjetas) return;
+      window.MPTarjetas.setManual({ activo: false, cadenaId: "", porcentaje: 0, tope: 0, etiqueta: "Descuento propio" });
+      if (manualPct) manualPct.value = "";
+      if (manualTope) manualTope.value = "";
+      if (manualCadena) manualCadena.value = "";
+    });
+  }
+
+  if (resultadosWrap) {
+    resultadosWrap.addEventListener("click", (e) => {
+      const modoBtn = e.target.closest("[data-modo-desc]");
+      if (modoBtn) {
+        const nuevo = modoBtn.dataset.modoDesc === "semana" ? "semana" : "hoy";
+        if (nuevo !== modoDiaDescuento) {
+          modoDiaDescuento = nuevo;
+          compararLista({ forceRefresh: false });
+        }
+        return;
+      }
+      if (e.target.closest("[data-abrir-tarjetas]")) {
+        e.preventDefault();
+        abrirPanelTarjetas().then(() => {
+          if (tarjetasPanel) tarjetasPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        });
+      }
+    });
+  }
+
   async function compararLista(opts) {
     if (comparando) return;
     const forceRefresh = Boolean(opts && opts.forceRefresh);
@@ -719,9 +926,15 @@
     await new Promise((resolve) => requestAnimationFrame(resolve));
 
     try {
-      const datosItems = await Promise.all(
-        items.map((it) => cargarZonaProducto(it.ean, forceRefresh))
-      );
+      const [datosItems, catDesc] = await Promise.all([
+        Promise.all(items.map((it) => cargarZonaProducto(it.ean, forceRefresh))),
+        window.MPTarjetas ? window.MPTarjetas.cargarCatalogo() : Promise.resolve(null),
+      ]);
+      if (catDesc) catalogoDescuentos = catDesc;
+      const tieneTarjetas = Boolean(window.MPTarjetas && window.MPTarjetas.countActivos() > 0);
+      const ahora = new Date();
+      const hoyNombre = window.MPTarjetas ? window.MPTarjetas.DIAS_SEMANA[ahora.getDay()] : "hoy";
+
       const porCadena = new Map();
       const combinada = [];
       let totalCombinado = 0;
@@ -736,6 +949,13 @@
             porCadena.set(cadena, {
               cadena,
               total: 0,
+              totalBruto: 0,
+              totalFinal: 0,
+              ahorroTarjeta: 0,
+              descHoy: null,
+              casiHoy: null,
+              descSemana: null,
+              descActivo: null,
               encontrados: 0,
               faltantes: [],
               direcciones: new Map(),
@@ -762,7 +982,7 @@
         combinada.push({ item: it, mejor: mejorProd });
       });
 
-      // Agregar faltantes por cadena
+      // Agregar faltantes por cadena y evaluar descuentos bancarios / billeteras
       for (const agg of porCadena.values()) {
         for (const it of items) {
           if (!agg.detalle.has(it.ean)) {
@@ -770,15 +990,29 @@
           }
         }
         agg.sucursal = sucursalPrincipal(agg.direcciones);
+        agg.totalBruto = agg.total;
+        if (tieneTarjetas && window.MPTarjetas) {
+          const ev = window.MPTarjetas.evaluarCadena(agg.cadena, agg.totalBruto, catalogoDescuentos, ahora);
+          agg.descHoy = ev.hoy;
+          agg.casiHoy = ev.casiHoy;
+          agg.descSemana = ev.mejorSemana;
+          agg.descActivo = modoDiaDescuento === "semana" ? agg.descSemana : agg.descHoy;
+          agg.totalFinal = agg.descActivo ? agg.descActivo.totalFinal : agg.totalBruto;
+          agg.ahorroTarjeta = agg.descActivo ? agg.descActivo.descuento : 0;
+        } else {
+          agg.totalFinal = agg.totalBruto;
+          agg.ahorroTarjeta = 0;
+        }
       }
 
       const ranking = Array.from(porCadena.values()).sort((a, b) =>
         (b.encontrados - a.encontrados) ||
-        (a.total - b.total) ||
+        (a.totalFinal - b.totalFinal) ||
+        (a.totalBruto - b.totalBruto) ||
         a.cadena.localeCompare(b.cadena, "es")
       );
 
-      const hora = new Date().toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
+      const hora = ahora.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
 
       if (!ranking.length) {
         ultimaComparacion = null;
@@ -797,9 +1031,9 @@
       const ganador = ranking[0];
       const mismaCobertura = ranking.filter((r) => r.encontrados === ganador.encontrados);
       const masCaroMismaCob = mismaCobertura.length > 1 ? mismaCobertura[mismaCobertura.length - 1] : null;
-      const ahorro = masCaroMismaCob ? Math.max(0, masCaroMismaCob.total - ganador.total) : 0;
-      const ahorroPct = (masCaroMismaCob && masCaroMismaCob.total > 0)
-        ? Math.round((ahorro / masCaroMismaCob.total) * 100)
+      const ahorro = masCaroMismaCob ? Math.max(0, masCaroMismaCob.totalFinal - ganador.totalFinal) : 0;
+      const ahorroPct = (masCaroMismaCob && masCaroMismaCob.totalFinal > 0)
+        ? Math.round((ahorro / masCaroMismaCob.totalFinal) * 100)
         : 0;
 
       ultimaComparacion = {
@@ -810,12 +1044,60 @@
         encontradosCombinado,
         conZona: Boolean(zona && zona.nombre),
         zonaNombre: zona && zona.nombre ? zona.nombre : "",
+        conTarjetas: tieneTarjetas,
+        modoDiaDescuento,
       };
       comparacionDesactualizada = false;
       if (avisoCambios) avisoCambios.hidden = true;
 
       const avisoLocal = !(zona && zona.nombre)
         ? `<p class="lista-aviso-local">Estás viendo <strong>mínimos nacionales</strong>. Elegí tu localidad arriba (o <button type="button" class="lista-link-btn" data-lista-zona-cambiar>tocá acá</button>) para ver qué sucursal cercana te conviene.</p>`
+        : "";
+
+      const modoToggleHtml = tieneTarjetas
+        ? `<div class="lista-modo-desc" role="group" aria-label="Elegir momento de compra">
+            <button type="button" class="lista-modo-btn${modoDiaDescuento === "hoy" ? " is-active" : ""}" data-modo-desc="hoy">Comprando hoy (${esc(hoyNombre)})</button>
+            <button type="button" class="lista-modo-btn${modoDiaDescuento === "semana" ? " is-active" : ""}" data-modo-desc="semana">Mejor día de la semana</button>
+          </div>`
+        : "";
+
+      const precioGanadorHtml = (tieneTarjetas && ganador.ahorroTarjeta > 0)
+        ? `<div class="lista-ganador-precios">
+            <s class="lista-precio-tachado">${pesos(ganador.totalBruto)}</s>
+            <span class="lista-ganador-total">${pesos(ganador.totalFinal)}</span>
+          </div>`
+        : `<span class="lista-ganador-total">${pesos(ganador.totalFinal)}</span>`;
+
+      let descGanadorHtml = "";
+      if (tieneTarjetas && ganador.descActivo && ganador.ahorroTarjeta > 0) {
+        const diaTxt = (modoDiaDescuento === "semana" && ganador.descActivo.diaNombre)
+          ? ` · día: <strong>${esc(ganador.descActivo.diaNombre)}</strong>`
+          : "";
+        const topeTxt = ganador.descActivo.tocoTope ? " (tope alcanzado)" : "";
+        descGanadorHtml = `<p class="lista-desc-pill">Ahorrás <strong>${pesos(ganador.ahorroTarjeta)} (${ganador.descActivo.pctEfectivo}% real)</strong> con ${esc(ganador.descActivo.medioNombre)}${diaTxt}${topeTxt}</p>`;
+      } else if (tieneTarjetas) {
+        descGanadorHtml = `<p class="lista-desc-nota">Sin reintegro aplicable ${modoDiaDescuento === "hoy" ? "hoy" : "esta semana"} en ${esc(ganador.cadena)} con tus tarjetas elegidas.</p>`;
+      }
+
+      let tipSemanaHtml = "";
+      if (tieneTarjetas && modoDiaDescuento === "hoy") {
+        let mejorOpSemana = null;
+        for (const r of mismaCobertura) {
+          if (!r.descSemana) continue;
+          if (!mejorOpSemana || r.descSemana.totalFinal < mejorOpSemana.descSemana.totalFinal) {
+            mejorOpSemana = r;
+          }
+        }
+        if (mejorOpSemana && mejorOpSemana.descSemana && mejorOpSemana.descSemana.totalFinal < ganador.totalFinal) {
+          const difSem = ganador.totalFinal - mejorOpSemana.descSemana.totalFinal;
+          tipSemanaHtml = `<p class="lista-tip-semana">📅 <strong>Mejor día esta semana:</strong> el <strong>${esc(mejorOpSemana.descSemana.diaNombre)}</strong> en <strong>${esc(mejorOpSemana.cadena)}</strong> con ${esc(mejorOpSemana.descSemana.medioNombre)} pagarías <strong>${pesos(mejorOpSemana.descSemana.totalFinal)}</strong> (${pesos(difSem)} menos que hoy). <button type="button" class="lista-link-btn" data-modo-desc="semana">Ver comparativa semanal</button></p>`;
+        } else if (ganador.casiHoy) {
+          tipSemanaHtml = `<p class="lista-tip-semana">💡 Sumando <strong>${pesos(ganador.casiHoy.faltaParaMinimo)}</strong> llegás al mínimo para <strong>${ganador.casiHoy.promo.porcentaje}%</strong> con ${esc(ganador.casiHoy.medioNombre)} hoy en ${esc(ganador.cadena)}.</p>`;
+        }
+      }
+
+      const tipTarjetasHtml = !tieneTarjetas
+        ? `<p class="lista-tip-semana">💳 ¿Usás MODO, Cuenta DNI o tarjetas bancarias? <button type="button" class="lista-link-btn" data-abrir-tarjetas>Elegilas gratis acá</button> para ver cuánto ahorrás.</p>`
         : "";
 
       const ahorroHtml = ahorro > 0
@@ -830,8 +1112,8 @@
         ? `Cubre <strong>${ganador.encontrados} de ${items.length}</strong> productos`
         : `Tiene los <strong>${items.length} productos</strong> de tu lista`;
 
-      const combinadaHtml = (encontradosCombinado === ganador.encontrados && totalCombinado < ganador.total)
-        ? `<p class="lista-combinada">💡 Si combinás lo más barato de cada cadena pagarías <strong>${pesos(totalCombinado)}</strong> (${pesos(ganador.total - totalCombinado)} menos).</p>`
+      const combinadaHtml = (!tieneTarjetas && encontradosCombinado === ganador.encontrados && totalCombinado < ganador.totalBruto)
+        ? `<p class="lista-combinada">💡 Si combinás lo más barato de cada cadena pagarías <strong>${pesos(totalCombinado)}</strong> (${pesos(ganador.totalBruto - totalCombinado)} menos).</p>`
         : "";
 
       const tablaHtml = `
@@ -841,22 +1123,28 @@
               <tr>
                 <th>Cadena</th>
                 <th class="num">Productos</th>
-                <th class="num">Total</th>
+                <th class="num">${tieneTarjetas ? "Con desc." : "Total"}</th>
                 <th class="num">Diferencia</th>
               </tr>
             </thead>
             <tbody>
               ${ranking.map((r, i) => {
                 const dif = r.encontrados === ganador.encontrados
-                  ? (i === 0 ? "Más barato" : `+${pesos(r.total - ganador.total)}`)
+                  ? (i === 0 ? "Más barato" : `+${pesos(r.totalFinal - ganador.totalFinal)}`)
                   : `Faltan ${items.length - r.encontrados}`;
                 const faltaTitle = r.faltantes.length
                   ? ` title="No encontrado: ${esc(r.faltantes.join(", "))}"`
                   : "";
+                const subDesc = (tieneTarjetas && r.descActivo && r.ahorroTarjeta > 0)
+                  ? `<span class="lista-td-desc">${esc(r.descActivo.medioNombre)}${modoDiaDescuento === "semana" && r.descActivo.diaNombre ? ` (${esc(r.descActivo.diaNombre)})` : ""} · -${pesos(r.ahorroTarjeta)}</span>`
+                  : "";
+                const totalCelda = (tieneTarjetas && r.ahorroTarjeta > 0)
+                  ? `<s class="lista-td-tachado">${pesos(r.totalBruto)}</s> <strong>${pesos(r.totalFinal)}</strong>`
+                  : `<strong>${pesos(r.totalFinal)}</strong>`;
                 return `<tr${i === 0 ? ' class="fila-ganadora"' : ""}${faltaTitle}>
-                  <td><strong>${esc(r.cadena)}</strong>${r.sucursal ? `<span class="lista-td-dir">${esc(r.sucursal)}</span>` : ""}</td>
+                  <td><strong>${esc(r.cadena)}</strong>${r.sucursal ? `<span class="lista-td-dir">${esc(r.sucursal)}</span>` : ""}${subDesc}</td>
                   <td class="num">${r.encontrados}/${items.length}</td>
-                  <td class="num"><strong>${pesos(r.total)}</strong></td>
+                  <td class="num">${totalCelda}</td>
                   <td class="num">${esc(dif)}</td>
                 </tr>`;
               }).join("")}
@@ -866,7 +1154,7 @@
 
       const detalleHtml = `
         <details class="lista-detalle">
-          <summary>Ver mejor precio producto por producto</summary>
+          <summary>Ver mejor precio producto por producto (lista)</summary>
           <ul class="lista-detalle-ul">
             ${combinada.map(({ item, mejor }) => {
               if (!mejor) {
@@ -877,8 +1165,13 @@
           </ul>
         </details>`;
 
+      const avisoDescHtml = tieneTarjetas
+        ? `<p class="nota-campo lista-desc-aviso">Los descuentos con tarjeta son una estimación orientativa: verificá exclusiones (carnicería, electro, bebidas) y topes antes de pagar. <a href="/contacto?motivo=Actualizaci%C3%B3n+de+descuento+bancario">¿Cambió una promo? Avisanos</a>.</p>`
+        : "";
+
       resultadosWrap.innerHTML = `
         ${avisoLocal}
+        ${modoToggleHtml}
         <div class="lista-ganador">
           <div class="lista-ganador-top">
             <span class="lista-ganador-badge">${zona && zona.nombre ? `Más barato en ${esc(zona.nombre)}` : "Más barato del país"}</span>
@@ -886,15 +1179,19 @@
           </div>
           <div class="lista-ganador-main">
             <strong class="lista-ganador-cadena">${esc(ganador.cadena)}</strong>
-            <span class="lista-ganador-total">${pesos(ganador.total)}</span>
+            ${precioGanadorHtml}
           </div>
+          ${descGanadorHtml}
           ${sucursalHtml}
           ${ahorroHtml}
           ${combinadaHtml}
         </div>
+        ${tipSemanaHtml}
+        ${tipTarjetasHtml}
         ${tablaHtml}
         ${detalleHtml}
-        ${fechaTexto ? `<p class="nota-campo">Precios oficiales SEPA relevados el ${esc(fechaTexto)}.</p>` : ""}`;
+        ${fechaTexto ? `<p class="nota-campo">Precios oficiales SEPA relevados el ${esc(fechaTexto)}.</p>` : ""}
+        ${avisoDescHtml}`;
 
       mostrarEstadoActualizacion(`✓ Precios actualizados a las ${hora}`, "ok");
       resultadosWrap.classList.remove("is-updated");
@@ -945,7 +1242,14 @@
     if (ultimaComparacion && ultimaComparacion.ganador && !comparacionDesactualizada) {
       const g = ultimaComparacion.ganador;
       lines.push("");
-      lines.push(`🏆 *Súper más barato:* ${g.cadena} — *${pesos(g.total)}* (${g.encontrados}/${ultimaComparacion.totalItems} productos)`);
+      if (ultimaComparacion.conTarjetas && g.ahorroTarjeta > 0 && g.descActivo) {
+        const diaTxt = (ultimaComparacion.modoDiaDescuento === "semana" && g.descActivo.diaNombre)
+          ? `, ${g.descActivo.diaNombre}`
+          : "";
+        lines.push(`🏆 *Súper más barato:* ${g.cadena} — *${pesos(g.totalFinal)}* (lista ${pesos(g.totalBruto)}, ahorrás ${pesos(g.ahorroTarjeta)} con ${g.descActivo.medioNombre}${diaTxt})`);
+      } else {
+        lines.push(`🏆 *Súper más barato:* ${g.cadena} — *${pesos(g.totalFinal || g.total)}* (${g.encontrados}/${ultimaComparacion.totalItems} productos)`);
+      }
       if (g.sucursal) {
         lines.push(`📍 Sucursal: ${g.sucursal}`);
       }
@@ -1098,7 +1402,23 @@
     }
   });
 
+  document.addEventListener("mp:tarjetas", () => {
+    actualizarResumenTarjetas();
+    if (ultimaComparacion && window.MPLista.count() > 0 && !comparando) {
+      compararLista({ forceRefresh: false });
+    }
+  });
+
   actualizarZonaUI();
+  actualizarResumenTarjetas();
+  if (window.MPTarjetas && window.MPTarjetas.countActivos() > 0) {
+    window.MPTarjetas.cargarCatalogo().then((cat) => {
+      if (cat) {
+        catalogoDescuentos = cat;
+        actualizarResumenTarjetas();
+      }
+    });
+  }
   renderLista();
   revisarImportacionURL();
 })();
