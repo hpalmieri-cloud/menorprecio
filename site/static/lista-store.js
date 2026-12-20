@@ -3,7 +3,25 @@
   "use strict";
 
   const CLAVE = "menorprecio.lista";
+  const CLAVE_PROBE = "menorprecio.__probe";
   const MAX_ITEMS = 80;
+
+  function probeStorage() {
+    try {
+      localStorage.setItem(CLAVE_PROBE, "1");
+      localStorage.removeItem(CLAVE_PROBE);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  let storageDisponible = probeStorage();
+  let memoriaItems = [];
+
+  function clonarItems(items) {
+    return items.map((it) => ({ ...it }));
+  }
 
   function normalizarQty(q) {
     const n = parseInt(q, 10);
@@ -30,9 +48,15 @@
   }
 
   function leer() {
+    if (!storageDisponible) {
+      return clonarItems(memoriaItems);
+    }
     try {
       const raw = JSON.parse(localStorage.getItem(CLAVE) || "[]");
-      if (!Array.isArray(raw)) return [];
+      if (!Array.isArray(raw)) {
+        memoriaItems = [];
+        return [];
+      }
       const vistos = new Set();
       const salida = [];
       for (const it of raw) {
@@ -42,16 +66,23 @@
         salida.push(clean);
         if (salida.length >= MAX_ITEMS) break;
       }
+      memoriaItems = clonarItems(salida);
       return salida;
     } catch (e) {
-      return [];
+      storageDisponible = false;
+      return clonarItems(memoriaItems);
     }
   }
 
   function guardar(items) {
-    try {
-      localStorage.setItem(CLAVE, JSON.stringify(items));
-    } catch (e) { /* modo privado o cuota llena */ }
+    memoriaItems = clonarItems(items);
+    if (storageDisponible) {
+      try {
+        localStorage.setItem(CLAVE, JSON.stringify(items));
+      } catch (e) {
+        storageDisponible = false;
+      }
+    }
     document.dispatchEvent(new CustomEvent("mp:lista", {
       detail: { items, count: items.length },
     }));
@@ -199,6 +230,9 @@
       guardar([]);
       return [];
     },
+    storageOk() {
+      return storageDisponible;
+    },
     syncUI() {
       syncUI();
     },
@@ -228,6 +262,20 @@
       }));
       syncUI(items);
     }
+  });
+
+  function resyncLista() {
+    const items = leer();
+    syncUI(items);
+    document.dispatchEvent(new CustomEvent("mp:lista", {
+      detail: { items, count: items.length },
+    }));
+  }
+
+  window.addEventListener("pageshow", resyncLista);
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") resyncLista();
   });
 
   if (document.readyState === "loading") {

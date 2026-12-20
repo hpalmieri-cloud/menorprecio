@@ -21,6 +21,7 @@
   const zonaQuitarBtn = document.getElementById("lista-zona-quitar");
   const zonaCerrarBtn = document.getElementById("lista-zona-cerrar");
   const btnComparar = document.getElementById("lista-btn-comparar");
+  const hintVacio = document.getElementById("lista-hint-vacio");
   const tarjetasResumen = document.getElementById("lista-tarjetas-resumen");
   const btnTarjetas = document.getElementById("lista-btn-tarjetas");
   const tarjetasPanel = document.getElementById("lista-tarjetas-panel");
@@ -350,7 +351,10 @@
 
   async function cargarZonaProducto(ean, forceRefresh) {
     if (!forceRefresh && cacheZonas.has(ean)) return cacheZonas.get(ean);
-    const fetchOpts = forceRefresh ? { cache: "no-cache" } : undefined;
+    const fetchOpts = forceRefresh ? { cache: "no-cache" } : {};
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 15000) : null;
+    if (controller) fetchOpts.signal = controller.signal;
     try {
       const r = await fetch(`/datos/zona/${encodeURIComponent(ean)}.json${sufijo}`, fetchOpts);
       if (!r.ok) {
@@ -362,6 +366,8 @@
       return d;
     } catch (e) {
       throw e;
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 
@@ -427,7 +433,7 @@
 
     busqWrap.innerHTML = `
       <div class="lista-busq-head">
-        <span>Resultados para “${esc(qRaw)}” (${hits.length})</span>
+        <span>Resultados para “${esc(qRaw)}” (${hits.length}) · tocá <strong>+ Lista</strong> para sumarlos</span>
         <button type="button" id="lista-busq-cerrar" class="lista-link-btn">Ocultar</button>
       </div>
       <ul class="lista-busq-lista">
@@ -530,9 +536,10 @@
     }
 
     if (btnVaciar) btnVaciar.hidden = totalProds === 0;
-    if (btnComparar) btnComparar.disabled = totalProds === 0;
+    if (btnComparar) btnComparar.disabled = comparando || totalProds === 0;
     if (btnWhatsapp) btnWhatsapp.disabled = totalProds === 0;
     if (btnCopiar) btnCopiar.disabled = totalProds === 0;
+    if (hintVacio) hintVacio.hidden = totalProds > 0;
 
     if (totalProds === 0) {
       itemsWrap.innerHTML = "";
@@ -1323,7 +1330,12 @@
     importarWrap.hidden = false;
     importarWrap.innerHTML = '<p class="nota-campo">Cargando lista compartida…</p>';
 
-    const indices = await cargarTodo();
+    let indices = [];
+    try {
+      indices = await cargarTodo();
+    } catch (e) {
+      indices = [];
+    }
     const mapaIndices = new Map(indices.map((it) => [it[0], it]));
     const resueltos = pares.map((p) => {
       const hit = mapaIndices.get(p.ean);
@@ -1344,15 +1356,69 @@
       } catch (e) {}
     }
 
-    const tienePrevios = window.MPLista.count() > 0;
+    const actuales = window.MPLista.getAll();
+    const tienePrevios = actuales.length > 0;
+
+    if (!tienePrevios) {
+      window.MPLista.replaceAll(resueltos);
+      limpiarURL();
+      importarWrap.innerHTML = `
+        <div class="lista-importar-texto">
+          <strong>Cargamos tu lista con ${resueltos.length} ${resueltos.length === 1 ? "producto" : "productos"}.</strong>
+          <span>Ya podés actualizar precios, comparar y compartir.</span>
+        </div>
+        <div class="lista-importar-acciones">
+          <button type="button" id="imp-ok" class="btn-primario">Entendido</button>
+          <button type="button" id="imp-deshacer" class="lista-link-btn">Deshacer</button>
+        </div>`;
+      const btnImpOk = document.getElementById("imp-ok");
+      const btnImpUndo = document.getElementById("imp-deshacer");
+      if (btnImpOk) {
+        btnImpOk.addEventListener("click", () => {
+          importarWrap.hidden = true;
+          importarWrap.innerHTML = "";
+        });
+      }
+      if (btnImpUndo) {
+        btnImpUndo.addEventListener("click", () => {
+          window.MPLista.clear();
+          importarWrap.hidden = true;
+          importarWrap.innerHTML = "";
+        });
+      }
+      return;
+    }
+
+    const mapaActuales = new Map(actuales.map((it) => [it.ean, it.qty]));
+    const esIdentica = actuales.length === resueltos.length &&
+      resueltos.every((r) => mapaActuales.get(r.ean) === r.qty);
+    if (esIdentica) {
+      limpiarURL();
+      importarWrap.innerHTML = `
+        <div class="lista-importar-texto">
+          <strong>Esta lista ya estaba cargada en tu navegador.</strong>
+        </div>
+        <div class="lista-importar-acciones">
+          <button type="button" id="imp-ok" class="btn-secundario">Cerrar</button>
+        </div>`;
+      const btnImpOk = document.getElementById("imp-ok");
+      if (btnImpOk) {
+        btnImpOk.addEventListener("click", () => {
+          importarWrap.hidden = true;
+          importarWrap.innerHTML = "";
+        });
+      }
+      return;
+    }
+
     importarWrap.innerHTML = `
       <div class="lista-importar-texto">
         <strong>Te compartieron una lista con ${resueltos.length} ${resueltos.length === 1 ? "producto" : "productos"}.</strong>
         <span>Elegí si querés sumarlos a los tuyos o reemplazar tu lista actual.</span>
       </div>
       <div class="lista-importar-acciones">
-        <button type="button" id="imp-agregar" class="btn-primario">${tienePrevios ? "Agregar a mi lista" : "Cargar esta lista"}</button>
-        ${tienePrevios ? '<button type="button" id="imp-reemplazar" class="btn-secundario">Reemplazar mi lista</button>' : ""}
+        <button type="button" id="imp-agregar" class="btn-primario">Agregar a mi lista</button>
+        <button type="button" id="imp-reemplazar" class="btn-secundario">Reemplazar mi lista</button>
         <button type="button" id="imp-descartar" class="lista-link-btn">Descartar</button>
       </div>`;
 
@@ -1409,16 +1475,81 @@
     }
   });
 
-  actualizarZonaUI();
-  actualizarResumenTarjetas();
-  if (window.MPTarjetas && window.MPTarjetas.countActivos() > 0) {
-    window.MPTarjetas.cargarCatalogo().then((cat) => {
-      if (cat) {
-        catalogoDescuentos = cat;
-        actualizarResumenTarjetas();
+  function revisarAvisoStorage() {
+    if (!importarWrap || !importarWrap.hidden) return;
+    if (window.MPLista && typeof window.MPLista.storageOk === "function" && !window.MPLista.storageOk()) {
+      importarWrap.hidden = false;
+      importarWrap.innerHTML = `
+        <div class="lista-importar-texto">
+          <strong>Tu navegador está bloqueando el guardado local.</strong>
+          <span>Podés armar y comparar tu lista durante esta visita, pero no se guardará al cerrar la pestaña (modo privado o cookies bloqueadas).</span>
+        </div>
+        <div class="lista-importar-acciones">
+          <button type="button" id="imp-storage-cerrar" class="lista-link-btn">Entendido</button>
+        </div>`;
+      const btnCerrar = document.getElementById("imp-storage-cerrar");
+      if (btnCerrar) {
+        btnCerrar.addEventListener("click", () => {
+          importarWrap.hidden = true;
+          importarWrap.innerHTML = "";
+        });
       }
-    });
+    }
   }
-  renderLista();
-  revisarImportacionURL();
+
+  function refrescarVistaLista(resetComparando) {
+    if (resetComparando && comparando) {
+      comparando = false;
+      if (btnComparar) {
+        btnComparar.removeAttribute("aria-busy");
+        btnComparar.textContent = "Actualizar precios y comparar";
+      }
+    }
+    try {
+      zona = leerZona();
+      actualizarZonaUI();
+    } catch (e) {}
+    try {
+      actualizarResumenTarjetas();
+    } catch (e) {}
+    try {
+      renderLista();
+    } catch (e) {}
+  }
+
+  window.addEventListener("pageshow", () => {
+    refrescarVistaLista(true);
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      refrescarVistaLista(false);
+    }
+  });
+
+  try {
+    renderLista();
+  } catch (e) {}
+  try {
+    actualizarZonaUI();
+  } catch (e) {}
+  try {
+    actualizarResumenTarjetas();
+  } catch (e) {}
+  try {
+    if (window.MPTarjetas && window.MPTarjetas.countActivos() > 0) {
+      window.MPTarjetas.cargarCatalogo().then((cat) => {
+        if (cat) {
+          catalogoDescuentos = cat;
+          actualizarResumenTarjetas();
+        }
+      }).catch(() => {});
+    }
+  } catch (e) {}
+  try {
+    revisarAvisoStorage();
+  } catch (e) {}
+  try {
+    Promise.resolve(revisarImportacionURL()).catch(() => {});
+  } catch (e) {}
 })();

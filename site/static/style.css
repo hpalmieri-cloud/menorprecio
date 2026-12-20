@@ -2742,6 +2742,12 @@ body.con-zona .solo-zona { display: inline; }
 }
 .btn-lista-comparar:hover:not(:disabled) { background: #0d3853; border-color: #0d3853; }
 .btn-lista-comparar:disabled { opacity: .55; cursor: not-allowed; }
+.lista-hint-vacio {
+  margin: .5rem 0 0;
+  font-size: .8rem;
+  line-height: 1.4;
+}
+.lista-hint-vacio[hidden] { display: none !important; }
 .lista-estado-actualizacion {
   margin: .5rem 0 0;
   padding: .4rem .65rem;
