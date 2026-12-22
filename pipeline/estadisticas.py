@@ -1527,7 +1527,7 @@ def generar_estadisticas(
         "spatialCoverage": {"@type": "Place", "name": "Argentina"},
         "creator": {"@type": "Organization", "name": "Menor Precio", "url": base_url},
         "isBasedOn": {
-            "@type": "Dataset",
+            "@type": "CreativeWork",
             "name": "SEPA — Precios Claros (Secretaría de Comercio de la Nación)",
             "url": "https://www.preciosclaros.gob.ar/",
             "license": SEPA_LICENCIA_URL,
