@@ -35,7 +35,7 @@
 </nav>
 
 <header class="contenedor cabecera-seccion">
-  <h1>Precios de {{ nombre | lower }}</h1>
+  <h1>{{ h1_titulo or ("Precios de " ~ (nombre | lower)) }}</h1>
   <p class="bajada">
     {{ n_productos }} {{ unidad_conteo }} relevados<span class="solo-pais"> en {{ total_sucursales }} sucursales</span>.{% if es_carne_fresca %} Precios por kilogramo.{% endif %}
     Ordenados por cantidad de locales donde se consiguen.
@@ -49,6 +49,16 @@
       {% for t in tiendas_electro %}
       <a class="btn-tienda-electro" style="--color-cadena: {{ t.color }};" href="{{ t.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ t.nombre }} ↗</a>
       {% endfor %}
+    </span>
+  </div>
+  {% endif %}
+  {% if cruce_categoria %}
+  <div class="franja-electro">
+    <span class="franja-electro-texto">
+      <strong>{{ cruce_categoria.texto }}</strong>
+    </span>
+    <span class="franja-electro-links">
+      <a class="btn-tienda-electro" href="{{ cruce_categoria.url }}">{{ cruce_categoria.enlace_texto }} →</a>
     </span>
   </div>
   {% endif %}

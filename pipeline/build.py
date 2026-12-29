@@ -49,7 +49,7 @@ NOMBRES_CATEGORIA = {
     "bebidas": "Bebidas",
     "almacen": "Almacén",
     "carne_fresca": "Carne fresca (cortes)",
-    "carnes": "Carnes y pescados",
+    "carnes": "Carnes envasadas y pescados",
     "frutas_verduras": "Frutas y verduras",
     "panificados": "Panificados",
     "congelados": "Congelados",
@@ -62,6 +62,35 @@ NOMBRES_CATEGORIA = {
     "electro": "Electrodomésticos",
     "construccion": "Construcción",
     "otros": "Otros",
+}
+
+SEO_CATEGORIA = {
+    "carne_fresca": {
+        "titulo": "Precio del kilo de carne hoy en Argentina — Menor Precio",
+        "descripcion": (
+            "Precios actualizados hoy de carne fresca por kilo en Argentina: {n} cortes de vaca, "
+            "cerdo y pollo comparados por cadena y sucursal."
+        ),
+        "h1": "Precios de carne fresca por kilo (cortes)",
+        "cruce": {
+            "texto": "¿Buscás hamburguesas, milanesas listas, fiambres o pescados envasados?",
+            "enlace_texto": "Ver carnes envasadas y pescados",
+            "url": "/precios/carnes/",
+        },
+    },
+    "carnes": {
+        "titulo": "Carnes envasadas, fiambres y pescados — Menor Precio",
+        "descripcion": (
+            "Precios actualizados de hamburguesas, salchichas, fiambres y pescados envasados: "
+            "{n} productos comparados por supermercado en Argentina."
+        ),
+        "h1": "Precios de carnes envasadas, fiambres y pescados",
+        "cruce": {
+            "texto": "¿Buscás cortes de carnicería por kilo (asado, vacío, nalga, pollo, cerdo)?",
+            "enlace_texto": "Ver precios de carne fresca por kilo",
+            "url": "/precios/carne_fresca/",
+        },
+    },
 }
 
 
@@ -802,12 +831,22 @@ def main() -> None:
         } for p in lista]
         destino = cat_dir / c["slug"]
         destino.mkdir(parents=True, exist_ok=True)
+        seo_cat = SEO_CATEGORIA.get(c["slug"], {})
+        titulo_cat = seo_cat.get("titulo") or f"Precios de {c['nombre'].lower()} — Menor Precio"
+        desc_cat = (
+            seo_cat["descripcion"].format(n=c["n_productos"])
+            if "descripcion" in seo_cat
+            else (f"Precios actualizados de {c['nombre'].lower()}: "
+                  f"{c['n_productos']} {c['unidad_conteo']} comparados por cadena y sucursal en Argentina.")
+        )
+        h1_cat = seo_cat.get("h1") or f"Precios de {c['nombre'].lower()}"
         (destino / "index.html").write_text(env.get_template("categoria.html").render(
             **ctx_base,
             ruta=f"/precios/{c['slug']}/",
-            titulo=f"Precios de {c['nombre'].lower()} — Menor Precio",
-            descripcion=(f"Precios actualizados de {c['nombre'].lower()}: "
-                         f"{c['n_productos']} {c['unidad_conteo']} comparados por cadena y sucursal en Argentina."),
+            titulo=titulo_cat,
+            descripcion=desc_cat,
+            h1_titulo=h1_cat,
+            cruce_categoria=seo_cat.get("cruce"),
             nombre=c["nombre"],
             n_productos=c["n_productos"],
             unidad_conteo=c["unidad_conteo"],
@@ -858,8 +897,8 @@ def main() -> None:
         (g_dir / "index.html").write_text(env.get_template("guia.html").render(
             **ctx_base,
             ruta=f"/guias/{g['slug']}/",
-            titulo=f"{recortar(g['titulo'], 45)} — Menor Precio",
-            descripcion=recortar(g["descripcion"], 158),
+            titulo=f"{g.get('seo_titulo') or recortar(g['titulo'], 45)} — Menor Precio",
+            descripcion=g.get("seo_descripcion") or recortar(g["descripcion"], 158),
             guia=g,
             relacionadas=relacionadas,
         ), encoding="utf-8")

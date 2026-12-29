@@ -11,6 +11,11 @@ GUIAS: list[dict] = [
             "Tabla práctica para convertir cualquier promoción de supermercado a su descuento real por unidad, "
             "detectar precios de lista inflados y aprovechar topes bancarios sin gastar de más."
         ),
+        "seo_titulo": "50% de descuento en la segunda unidad y 3×2",
+        "seo_descripcion": (
+            "¿Cuánto ahorrás con 50% de descuento en la segunda unidad? Equivale al 25% real. "
+            "Tabla con 2×1, 3×2, 70% en la 2da y trucos para no pagar de más."
+        ),
         "resumen": (
             "No todas las promos que parecen enormes te hacen ahorrar lo mismo. Aprendé a pasar 2do al 50%, "
             "3×2, 4×3 y topes bancarios a porcentaje real por unidad antes de llenar el changuito."
@@ -19,8 +24,9 @@ GUIAS: list[dict] = [
         "cta_url": "/ofertas/",
         "contenido_html": """
 <p>
-  En los supermercados argentinos la cartelería promocional suele llamar mucho más la atención que el precio unitario:
-  <em>«2da unidad al 70%»</em>, <em>«3×2»</em>, <em>«Llevando 4 pagás 3»</em> o <em>«30% con billetera digital»</em>.
+  Un <strong>50% de descuento en la segunda unidad equivale a un 25% de rebaja real sobre el total</strong> (pagás el 75% de
+  dos productos al precio de lista). En los supermercados argentinos la cartelería promocional suele llamar mucho más la atención
+  que el precio unitario: <em>«2da unidad al 70%»</em>, <em>«3×2»</em>, <em>«Llevando 4 pagás 3»</em> o <em>«30% con billetera digital»</em>.
   El problema es que casi ninguna etiqueta muestra en grande cuánto termina saliendo efectivamente cada unidad ni si ese
   precio promocional es realmente más bajo que el precio de lista regular de otra cadena.
 </p>
